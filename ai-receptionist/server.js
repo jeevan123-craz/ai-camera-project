@@ -759,6 +759,52 @@ app.post('/api/voice/process', async (req, res) => {
     res.send(twiml.toString());
 });
 
+// OpenLine's Gemini phone agent delegates clinic actions here so phone and browser
+// appointments share the same calendar, spreadsheet, and email integrations.
+app.post('/api/phone-call-action', async (req, res) => {
+    const { action, patientName, time, oldTime, doctorName, reason, email } = req.body || {};
+    const name = typeof patientName === 'string' ? patientName.trim() : '';
+    if (!['book', 'cancel', 'reschedule', 'send_location'].includes(action)) {
+        return res.status(400).json({ success: false, error: 'Unsupported clinic action.' });
+    }
+
+    try {
+        if (action === 'send_location') {
+            if (!gmail.isValidEmail(email)) return res.status(400).json({ success: false, error: 'A valid email address is required.' });
+            const sent = await gmail.sendClinicLocation(email, name || 'there');
+            return res.status(sent ? 200 : 502).json({ success: sent, message: sent ? 'Clinic location emailed successfully.' : undefined, error: sent ? undefined : 'The email could not be sent.' });
+        }
+        if (!name) return res.status(400).json({ success: false, error: 'Patient name is required.' });
+
+        if (action === 'book') {
+            const result = await calendar.bookAppointment(name, time, reason, doctorName || 'General Physician', email);
+            if (!result.success) return res.status(409).json(result);
+            await sheets.logAppointment(name, 'Phone Call', time, 'OpenLine', doctorName || 'General Physician', reason, email);
+            if (email && gmail.isValidEmail(email)) {
+                gmail.sendAppointmentConfirmation(email, {
+                    patientName: name, time, doctorName: doctorName || 'General Physician', reason,
+                    tokenNumber: gmail.tokenFromEventId(result.eventId),
+                }).catch(err => console.error('OpenLine appointment email failed:', err.message || err));
+            }
+            return res.json({ success: true, message: 'Appointment booked successfully.' });
+        }
+
+        if (action === 'cancel') {
+            const result = await calendar.cancelAppointment(name);
+            return res.status(result.success ? 200 : 404).json({ ...result, message: result.success ? 'Appointment cancelled.' : result.message });
+        }
+
+        const result = await calendar.rescheduleAppointment(oldTime, time, name, reason, doctorName || 'General Physician');
+        if (result.success) {
+            await sheets.logAppointment(name, 'Phone Call', time, 'OpenLine Reschedule', doctorName || 'General Physician', reason, email);
+        }
+        return res.status(result.success ? 200 : 409).json(result);
+    } catch (err) {
+        console.error('OpenLine clinic action failed:', err);
+        return res.status(500).json({ success: false, error: 'Clinic action failed. Please try again.' });
+    }
+});
+
 // ── Admin Dashboard Endpoint ───────────────────────────────────────────────
 app.get('/api/appointments', adminAuth, async (req, res) => {
     try {

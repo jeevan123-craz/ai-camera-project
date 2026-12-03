@@ -59,7 +59,7 @@ async function getAvailableSlots() {
         });
     } catch (err) {
         console.error('Error fetching from Google Calendar:', err);
-        return slots; // fallback to all slots
+        return []; // Do not offer times when calendar availability cannot be checked.
     }
 }
 
@@ -93,8 +93,26 @@ async function getAllAppointments() {
 async function bookAppointment(patientName, time, reason, doctorName, email) {
     try {
         const startTime = new Date(time);
+        if (!patientName || Number.isNaN(startTime.getTime()) || startTime <= new Date()) {
+            return { success: false, message: 'A patient name and a future appointment time are required.' };
+        }
         const endTime = new Date(startTime);
         endTime.setHours(endTime.getHours() + 1); // 1 hour appointment
+
+        const existing = await calendar.events.list({
+            calendarId: CALENDAR_ID,
+            timeMin: new Date(startTime.getTime() - 60 * 60 * 1000).toISOString(),
+            timeMax: endTime.toISOString(),
+            singleEvents: true,
+            orderBy: 'startTime',
+        });
+        const conflict = (existing.data.items || []).some(event => {
+            const existingStart = new Date(event.start?.dateTime || event.start?.date).getTime();
+            const existingEnd = new Date(event.end?.dateTime || event.end?.date).getTime();
+            return Number.isFinite(existingStart) && Number.isFinite(existingEnd)
+                && startTime.getTime() < existingEnd && endTime.getTime() > existingStart;
+        });
+        if (conflict) return { success: false, message: 'That time is no longer available. Please choose another slot.' };
 
         const event = {
             summary: `Appointment with ${doctorName || 'Doctor'}: ${patientName}`,
@@ -144,9 +162,34 @@ async function cancelAppointment(patientName) {
 }
 
 async function rescheduleAppointment(oldTime, newTime, patientName, reason, doctorName) {
-    const cancelRes = await cancelAppointment(patientName);
-    if (!cancelRes.success) return cancelRes;
-    return await bookAppointment(patientName, newTime, reason, doctorName);
+    try {
+        const events = await calendar.events.list({
+            calendarId: CALENDAR_ID,
+            timeMin: new Date().toISOString(),
+            timeMax: new Date(Date.now() + 90 * 86400000).toISOString(),
+            singleEvents: true,
+            orderBy: 'startTime',
+        });
+        const old = (events.data.items || []).find(event =>
+            extractPatientName(event.summary).toLowerCase() === String(patientName).toLowerCase()
+            && (!oldTime || new Date(event.start?.dateTime || event.start?.date).getTime() === new Date(oldTime).getTime())
+        );
+        if (!old) return { success: false, message: 'The existing appointment could not be found.' };
+
+        // Create the replacement first so a calendar failure never deletes the patient's booking.
+        const replacement = await bookAppointment(patientName, newTime, reason || old.description, doctorName || 'Doctor', old.extendedProperties?.private?.patientEmail);
+        if (!replacement.success) return replacement;
+        try {
+            await calendar.events.delete({ calendarId: CALENDAR_ID, eventId: old.id });
+        } catch (error) {
+            await calendar.events.delete({ calendarId: CALENDAR_ID, eventId: replacement.eventId }).catch(() => {});
+            throw error;
+        }
+        return { success: true, message: 'Appointment rescheduled successfully.' };
+    } catch (err) {
+        console.error('Error rescheduling appointment:', err);
+        return { success: false, message: 'Google Calendar API error.' };
+    }
 }
 
 async function getEventsInWindow(hoursFromNowStart, hoursFromNowEnd) {

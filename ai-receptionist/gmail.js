@@ -97,6 +97,15 @@ async function sendAppointmentConfirmation(toEmail, { patientName, time, doctorN
     return sendRaw(toEmail, '✅ Appointment Confirmed — MedGuard Clinic', wrapEmailShell('Appointment Confirmed', '', body));
 }
 
+async function sendClinicLocation(toEmail, patientName = 'there') {
+    if (!isValidEmail(toEmail)) return false;
+    const body = `<p>Hello ${patientName}, here are the clinic details you requested.</p>
+        <p><strong>Address:</strong> 123 Health Ave, Medical District, NY 10001</p>
+        <p><strong>Hours:</strong> Monday to Friday, 9 AM to 6 PM</p>
+        <p><strong>Emergency:</strong> Call 911 or +1-800-MED-HELP.</p>`;
+    return sendRaw(toEmail, 'MedGuard Clinic location and hours', wrapEmailShell('Clinic Information', '', body));
+}
+
 async function sendPrescriptionEmail(toEmail, { patientName, doctorName, diagnosis, medicines, doctorNotes }) {
     if (!isValidEmail(toEmail)) return false;
 
@@ -141,4 +150,4 @@ async function sendPrescriptionEmail(toEmail, { patientName, doctorName, diagnos
     return sendRaw(toEmail, '📋 Your Prescription — MedGuard Clinic', wrapEmailShell('Prescription Ready', '', body));
 }
 
-module.exports = { sendAppointmentConfirmation, sendPrescriptionEmail, tokenFromEventId, isValidEmail };
+module.exports = { sendAppointmentConfirmation, sendPrescriptionEmail, sendClinicLocation, tokenFromEventId, isValidEmail };
