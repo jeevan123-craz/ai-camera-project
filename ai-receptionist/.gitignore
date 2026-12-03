@@ -5,6 +5,7 @@ node_modules
 credentials.json
 token.json
 prescriptions.json
+data/
 
 *.mp3
 .tunnel-url

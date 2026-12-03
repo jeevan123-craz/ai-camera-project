@@ -289,6 +289,11 @@
                     <button class="log-filter-btn" data-filter="ai" onclick="setLogFilter('ai', this)">🤖 AI Responses</button>
                     <button class="log-filter-btn" data-filter="whatsapp" onclick="setLogFilter('whatsapp', this)">💬 WhatsApp</button>
                 </div>
+                <div class="log-filter-row" style="align-items:center; gap:.5rem; flex-wrap:wrap; margin-top:.75rem;">
+                    <input id="logSearch" class="form-control" type="search" placeholder="Search caller, text, or call ID" aria-label="Search call activity" style="max-width:280px;">
+                    <label for="logFrom" style="color:#94a3b8;">From</label><input id="logFrom" class="form-control" type="date" aria-label="Filter activity from date" style="max-width:170px;">
+                    <label for="logTo" style="color:#94a3b8;">To</label><input id="logTo" class="form-control" type="date" aria-label="Filter activity through date" style="max-width:170px;">
+                </div>
 
                 <div class="logs-box glow-card" id="logsBox">
                     <div style="text-align:center; color:#4b5563; font-size:0.85rem; padding:2rem;">Waiting for activity…</div>

@@ -106,6 +106,12 @@ async function sendClinicLocation(toEmail, patientName = 'there') {
     return sendRaw(toEmail, 'MedGuard Clinic location and hours', wrapEmailShell('Clinic Information', '', body));
 }
 
+async function sendPatientNotice(toEmail, { patientName, title, message }) {
+    if (!isValidEmail(toEmail)) return false;
+    const body = `<p>Hello ${patientName || 'there'},</p><p>${message}</p>`;
+    return sendRaw(toEmail, title, wrapEmailShell(title, '', body));
+}
+
 async function sendPrescriptionEmail(toEmail, { patientName, doctorName, diagnosis, medicines, doctorNotes }) {
     if (!isValidEmail(toEmail)) return false;
 
@@ -150,4 +156,4 @@ async function sendPrescriptionEmail(toEmail, { patientName, doctorName, diagnos
     return sendRaw(toEmail, '📋 Your Prescription — MedGuard Clinic', wrapEmailShell('Prescription Ready', '', body));
 }
 
-module.exports = { sendAppointmentConfirmation, sendPrescriptionEmail, sendClinicLocation, tokenFromEventId, isValidEmail };
+module.exports = { sendAppointmentConfirmation, sendPrescriptionEmail, sendClinicLocation, sendPatientNotice, tokenFromEventId, isValidEmail };

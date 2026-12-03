@@ -27,18 +27,13 @@ const sheets = require('./sheets');
 const gmail = require('./gmail');
 const cronJobs = require('./cronJobs');
 const twilio = require('twilio');
+const storage = require('./storage');
 
 // Setup Twilio Client
 let twilioClient = null;
 if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) {
     twilioClient = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
     console.log('📞 Twilio Client Initialized');
-}
-
-// Setup Prescriptions file
-const PRESCRIPTIONS_FILE = path.join(__dirname, 'prescriptions.json');
-if (!fs.existsSync(PRESCRIPTIONS_FILE)) {
-    fs.writeFileSync(PRESCRIPTIONS_FILE, JSON.stringify([]));
 }
 
 // WhatsApp is disabled as requested by the user
@@ -255,11 +250,13 @@ app.get('/api/analytics', adminAuth, async (req, res) => {
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ── Live Logs Array ──
-const callLogs = [];
+const callLogs = storage.getLogs(100);
 
 function addLog(source, role, text, sessionId, extra = {}) {
-    callLogs.unshift({ source, role, text, sessionId, timestamp: new Date().toISOString(), extra });
+    const log = { source, role, text, sessionId, timestamp: new Date().toISOString(), extra };
+    callLogs.unshift(log);
     if (callLogs.length > 100) callLogs.pop();
+    storage.addLog(log);
     broadcastDashboardUpdate();
 }
 
@@ -779,14 +776,29 @@ app.post('/api/phone-call-action', async (req, res) => {
         if (action === 'book') {
             const result = await calendar.bookAppointment(name, time, reason, doctorName || 'General Physician', email);
             if (!result.success) return res.status(409).json(result);
-            await sheets.logAppointment(name, 'Phone Call', time, 'OpenLine', doctorName || 'General Physician', reason, email);
+            const sheetArgs = [name, 'Phone Call', time, 'OpenLine', doctorName || 'General Physician', reason, email];
+            let followUpPending = false;
+            try { await sheets.logAppointment(...sheetArgs); }
+            catch (error) {
+                storage.enqueue('appointment_sheet', { args: sheetArgs });
+                followUpPending = true;
+                console.error('Calendar booking succeeded; queued Sheets sync:', error.message || error);
+            }
             if (email && gmail.isValidEmail(email)) {
-                gmail.sendAppointmentConfirmation(email, {
+                const details = {
                     patientName: name, time, doctorName: doctorName || 'General Physician', reason,
                     tokenNumber: gmail.tokenFromEventId(result.eventId),
-                }).catch(err => console.error('OpenLine appointment email failed:', err.message || err));
+                };
+                gmail.sendAppointmentConfirmation(email, details).then(sent => {
+                    if (!sent) storage.enqueue('appointment_email', { email, details });
+                }).catch(err => {
+                    storage.enqueue('appointment_email', { email, details });
+                    console.error('OpenLine appointment email queued for retry:', err.message || err);
+                });
             }
-            return res.json({ success: true, message: 'Appointment booked successfully.' });
+            return res.json({ success: true, message: followUpPending
+                ? 'Appointment booked. The calendar record is confirmed; the clinic log is syncing.'
+                : 'Appointment booked successfully.' });
         }
 
         if (action === 'cancel') {
@@ -826,16 +838,7 @@ app.post('/api/doctor/prescription', adminAuth, async (req, res) => {
         const newPrescription = req.body;
         newPrescription.prescribedAt = new Date().toISOString();
 
-        let prescriptions = [];
-        if (fs.existsSync(PRESCRIPTIONS_FILE)) {
-            prescriptions = JSON.parse(fs.readFileSync(PRESCRIPTIONS_FILE, 'utf-8'));
-        }
-
-        // Remove older prescription for this patient/date if it exists to overwrite
-        prescriptions = prescriptions.filter(p => !(p.patientName.toLowerCase() === newPrescription.patientName.toLowerCase() && p.appointmentDate === newPrescription.appointmentDate));
-
-        prescriptions.push(newPrescription);
-        fs.writeFileSync(PRESCRIPTIONS_FILE, JSON.stringify(prescriptions, null, 2));
+        storage.upsertPrescription(newPrescription);
 
         // Log to dashboard
         addLog('Admin', 'doctor', `Published prescription for ${newPrescription.patientName}`, 'Dashboard', { type: 'prescription_published', patientName: newPrescription.patientName });
@@ -843,13 +846,16 @@ app.post('/api/doctor/prescription', adminAuth, async (req, res) => {
         // Optionally email the prescription to the patient
         let emailed = false;
         if (newPrescription.patientEmail) {
-            emailed = await gmail.sendPrescriptionEmail(newPrescription.patientEmail, {
+            const details = {
                 patientName: newPrescription.patientName,
                 doctorName: newPrescription.doctorName,
                 diagnosis: newPrescription.diagnosis,
                 medicines: newPrescription.medicines,
                 doctorNotes: newPrescription.doctorNotes,
-            }).catch(err => { console.error('Prescription email failed:', err.message || err); return false; });
+            };
+            emailed = await gmail.sendPrescriptionEmail(newPrescription.patientEmail, details)
+                .catch(err => { console.error('Prescription email failed:', err.message || err); return false; });
+            if (!emailed) storage.enqueue('prescription_email', { email: newPrescription.patientEmail, details });
         }
 
         res.json({ success: true, message: 'Prescription saved successfully.', emailed });
@@ -873,15 +879,7 @@ app.get('/api/prescription/:patientName', async (req, res) => {
 
     try {
         const patientName = rawName.toLowerCase();
-        let prescriptions = [];
-        if (fs.existsSync(PRESCRIPTIONS_FILE)) {
-            prescriptions = JSON.parse(fs.readFileSync(PRESCRIPTIONS_FILE, 'utf-8'));
-        }
-
-        // Find the most recent prescription for this patient
-        const match = prescriptions
-            .filter(p => (p.patientName || '').toLowerCase().includes(patientName))
-            .sort((a, b) => new Date(b.prescribedAt) - new Date(a.prescribedAt))[0];
+        const match = storage.findPrescription(patientName);
 
         if (!match) {
             // Patient has an appointment but doctor hasn't written a prescription yet
@@ -944,6 +942,44 @@ app.post('/api/blinkit-order', async (req, res) => {
         estimatedDelivery: '10–15 minutes',
     });
 });
+
+// Retry durable side effects (Sheets/email) after a booking has already succeeded in Calendar.
+let retryWorkerRunning = false;
+setInterval(async () => {
+    if (retryWorkerRunning) return;
+    retryWorkerRunning = true;
+    try {
+        for (const job of storage.pendingJobs()) {
+            try {
+                if (job.type === 'appointment_sheet') await sheets.logAppointment(...job.body.args);
+                else if (job.type === 'appointment_email') {
+                    const sent = await gmail.sendAppointmentConfirmation(job.body.email, job.body.details);
+                    if (!sent) throw new Error('Email provider did not accept the message.');
+                } else if (job.type === 'prescription_email') {
+                    const sent = await gmail.sendPrescriptionEmail(job.body.email, job.body.details);
+                    if (!sent) throw new Error('Email provider did not accept the message.');
+                } else if (job.type === 'patient_notice') {
+                    const sent = await gmail.sendPatientNotice(job.body.email, job.body.details);
+                    if (!sent) throw new Error('Email provider did not accept the message.');
+                }
+                storage.completeJob(job.id);
+            } catch (error) {
+                storage.failJob(job.id, error.message || error);
+            }
+        }
+    } finally { retryWorkerRunning = false; }
+}, 30_000).unref();
+
+app.get('/health', (_req, res) => res.json({
+    status: 'ok',
+    services: {
+        calendar: fs.existsSync(googleAuth.TOKEN_PATH) && fs.existsSync(path.join(__dirname, 'credentials.json')) ? 'configured' : 'needs_auth',
+        gemini: process.env.GEMINI_API_KEY ? 'configured' : 'missing_key',
+        email: fs.existsSync(googleAuth.TOKEN_PATH) ? 'configured' : 'needs_auth',
+        phone: twilioClient ? 'twilio_configured' : 'openline_or_browser',
+    },
+    at: new Date().toISOString(),
+}));
 
 // ── Start WhatsApp and Server ──────────────────────────────────────────────
 whatsapp.start();

@@ -333,6 +333,16 @@ function renderLogs() {
         filtered = allLogs.filter(l => l.source === 'WhatsApp');
     }
 
+    const search = (document.getElementById('logSearch')?.value || '').trim().toLowerCase();
+    const from = document.getElementById('logFrom')?.value;
+    const to = document.getElementById('logTo')?.value;
+    filtered = filtered.filter(log => {
+        const at = new Date(log.timestamp);
+        const day = Number.isNaN(at.getTime()) ? '' : at.toISOString().slice(0, 10);
+        const haystack = [log.text, log.sessionId, log.source, log.role, log.extra?.patientName, log.extra?.phone].join(' ').toLowerCase();
+        return (!search || haystack.includes(search)) && (!from || day >= from) && (!to || day <= to);
+    });
+
     if (!filtered.length) {
         box.innerHTML = `<div style="text-align:center;color:#4b5563;font-size:0.85rem;padding:2rem;">${currentFilter === 'blinkit' ? '🛒 No Blinkit orders yet.' : 'No activity yet.'}</div>`;
         return;
@@ -340,6 +350,11 @@ function renderLogs() {
 
     box.innerHTML = filtered.map(log => buildLogEntry(log)).join('');
 }
+
+['logSearch', 'logFrom', 'logTo'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', renderLogs);
+    document.getElementById(id)?.addEventListener('change', renderLogs);
+});
 
 function buildLogEntry(log) {
     const time = new Date(log.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
