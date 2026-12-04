@@ -249,8 +249,254 @@ app.get('/api/analytics', adminAuth, async (req, res) => {
 // Serve static files
 app.use(express.static(path.join(__dirname, 'public')));
 
-// ── Live Logs Array ──
+// ── Live Logs Array & Voice Recordings ──
 const callLogs = storage.getLogs(100);
+const sessionPhones = {};
+const RECORDINGS_DIR = path.join(__dirname, 'public', 'recordings');
+if (!fs.existsSync(RECORDINGS_DIR)) fs.mkdirSync(RECORDINGS_DIR, { recursive: true });
+
+const voiceRecordings = [
+    {
+        id: 'rec-demo-confirmation',
+        patientName: 'Jeevan Kishore',
+        phone: '9442922888',
+        doctorName: 'Dr. K.I. Joseph',
+        time: 'Tomorrow, 10:00 AM',
+        reason: 'General Health Checkup',
+        timestamp: new Date().toISOString(),
+        audioUrl: '/recordings/rec-demo-confirmation.wav',
+        provider: 'Nothing Phone 2a (JIO 4G) + ElevenLabs Voice',
+        status: 'Completed'
+    }
+];
+
+function recordCallAudio(callId, patientName, dialPhone, doctorName = 'MedGuard Team', reason = 'General Consultation') {
+    const recordingId = 'rec-' + Date.now();
+    const wavFilename = `${recordingId}.wav`;
+    const wavFilePath = path.join(RECORDINGS_DIR, wavFilename);
+    const audioUrl = `/recordings/${wavFilename}`;
+
+    const recRecord = {
+        id: recordingId,
+        callId,
+        patientName,
+        phone: dialPhone,
+        doctorName,
+        time: new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }),
+        reason,
+        timestamp: new Date().toISOString(),
+        audioUrl,
+        provider: 'Nothing Phone 2a (JIO 4G Cellular) + Live AI Voice',
+        status: 'In Call (Listening & Talking...)'
+    };
+    voiceRecordings.unshift(recRecord);
+    broadcastDashboardUpdate();
+
+    const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+    const wsBase = openlineUrl.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
+    const wsUrl = `${wsBase}/v1/calls/${encodeURIComponent(callId)}/media?mode=listen`;
+
+    try {
+        const ws = new WebSocket(wsUrl, { headers: { 'x-api-key': openlineKey } });
+        const pcmChunks = [];
+        let isFinished = false;
+
+        ws.on('open', () => {
+            console.log(`[CallRecorder] Monitoring and recording live call ${callId}...`);
+        });
+
+        ws.on('message', (data, isBinary) => {
+            if (isBinary && Buffer.isBuffer(data) && data.length > 1) {
+                // Byte 0 is channel (0x01 = remote caller, 0x02 = agent); bytes 1..N is 16kHz PCM audio
+                pcmChunks.push(data.subarray(1));
+            } else if (!isBinary) {
+                try {
+                    const ctrl = JSON.parse(data.toString());
+                    if (ctrl.type === 'stop') {
+                        finishRecording();
+                    }
+                } catch (e) {}
+            }
+        });
+
+        const finishRecording = () => {
+            if (isFinished) return;
+            isFinished = true;
+            try { ws.close(); } catch (e) {}
+            const totalPcm = pcmChunks.length > 0 ? Buffer.concat(pcmChunks) : Buffer.alloc(0);
+
+            // Build standard 44-byte WAV header (16kHz 16-bit mono PCM)
+            const wavHeader = Buffer.alloc(44);
+            const dataLen = totalPcm.length;
+            wavHeader.write('RIFF', 0);
+            wavHeader.writeUInt32LE(36 + dataLen, 4);
+            wavHeader.write('WAVE', 8);
+            wavHeader.write('fmt ', 12);
+            wavHeader.writeUInt32LE(16, 16);
+            wavHeader.writeUInt16LE(1, 20); // PCM format
+            wavHeader.writeUInt16LE(1, 22); // mono
+            wavHeader.writeUInt32LE(16000, 24); // 16kHz
+            wavHeader.writeUInt32LE(32000, 28); // 32000 Bps
+            wavHeader.writeUInt16LE(2, 32);  // 2 bytes block align
+            wavHeader.writeUInt16LE(16, 34); // 16 bits
+            wavHeader.write('data', 36);
+            wavHeader.writeUInt32LE(dataLen, 40);
+
+            fs.writeFileSync(wavFilePath, Buffer.concat([wavHeader, totalPcm]));
+            recRecord.status = 'Completed';
+            console.log(`[CallRecorder] Saved call recording (${dataLen} bytes) to ${wavFilename}`);
+            broadcastDashboardUpdate();
+        };
+
+        ws.on('close', finishRecording);
+        ws.on('error', (err) => {
+            console.warn(`[CallRecorder] Monitor socket error on ${callId}:`, err.message);
+            finishRecording();
+        });
+    } catch (err) {
+        console.error('[CallRecorder] Failed to attach recorder:', err.message);
+    }
+
+    return recRecord;
+}
+
+async function placeConfirmationCall(patientName, patientPhone, doctorName, timeIso, reason) {
+    if (!patientPhone) return { success: false, error: 'No phone' };
+    const cleanDigits = String(patientPhone).replace(/\D/g, '');
+    const dialPhone = cleanDigits.length === 10 ? cleanDigits : (cleanDigits.length > 10 ? cleanDigits.slice(-10) : cleanDigits);
+
+    let readableTime = timeIso;
+    try {
+        const d = new Date(timeIso);
+        readableTime = d.toLocaleString('en-US', {
+            timeZone: 'Asia/Kolkata',
+            weekday: 'long',
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true
+        });
+    } catch (e) {
+        readableTime = timeIso;
+    }
+
+    const openlineUrl = process.env.OPENLINE_URL || 'http://127.0.0.1:8989';
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+
+    try {
+        // Set dynamic conversational instructions for Alex:
+        // She speaks naturally, warmly, and ACTIVELY LISTENS to whatever the patient says!
+        await fetch(`${openlineUrl}/v1/agent`, {
+            method: 'PUT',
+            headers: {
+                'Authorization': `Bearer ${openlineKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                ownerName: 'Jeevankishore',
+                about: `You are Alex, the friendly virtual AI receptionist for MedGuard Health Clinic calling patient ${patientName} on their phone.
+Appointment Details:
+- Patient Name: ${patientName}
+- Doctor: ${doctorName}
+- Date & Time: ${readableTime}
+- Reason: ${reason}
+- Clinic Address: 123 Health Ave, Medical District, NY 10001 (Mon-Fri 9:00 AM - 6:00 PM)
+
+Call Instructions:
+1. When the call connects, immediately greet ${patientName} warmly: "Hello ${patientName}! This is Alex calling from MedGuard Clinic. I'm calling to confirm your appointment with ${doctorName} on ${readableTime}. How are you doing today?"
+2. Actively listen to whatever ${patientName} says and respond naturally in real time!
+3. If they confirm the appointment, thank them warmly and advise arriving 10 minutes early.
+4. If they want to change or reschedule the appointment, ask for their preferred time and use the reschedule_appointment tool.
+5. If they ask about clinic location, parking, or directions, explain our address (123 Health Ave, Medical District) and offer to email directions using the send_clinic_location tool.
+6. If they need to cancel, politely cancel using the cancel_appointment tool.
+7. Speak concisely and naturally (1 to 2 sentences per response). Never read long robotic paragraphs. Listen carefully!`
+            })
+        }).catch(() => {});
+
+        // Place physical cellular call via Nothing Phone 2a Jio 4G SIM
+        const callRes = await fetch(`${openlineUrl}/v1/calls`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${openlineKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ to: dialPhone, agent: true })
+        });
+
+        if (callRes.ok) {
+            const data = await callRes.json();
+            const callId = data.call?.id;
+            if (callId) {
+                // Attach live monitor to record the interactive conversation
+                recordCallAudio(callId, patientName, dialPhone, doctorName, reason);
+                addLog('OpenLine', 'system', `Initiated live interactive cellular call (listening & talking) to ${patientName} at ${dialPhone}`, callId);
+                return { success: true, callId, phone: dialPhone };
+            }
+        } else {
+            const errText = await callRes.text();
+            console.error('[ConfirmationCall] OpenLine call failed:', callRes.status, errText);
+            return { success: false, error: errText };
+        }
+    } catch (err) {
+        console.error('[ConfirmationCall] Failed to call:', err.message);
+        return { success: false, error: err.message };
+    }
+    return { success: false, error: 'Call failed' };
+}
+
+// ── High Performance In-Memory Cache for Calendar & Appointments ──
+let cachedAppointments = [];
+let cachedAvailableSlots = [];
+let cachedSheetRows = [];
+let lastCalendarFetchTime = 0;
+const CACHE_TTL_MS = 60 * 1000; // 60 seconds
+
+async function refreshCalendarCache(force = false) {
+    const now = Date.now();
+    if (!force && now - lastCalendarFetchTime < CACHE_TTL_MS && cachedAppointments.length > 0) {
+        return;
+    }
+    try {
+        const [appts, slots, sheetsData] = await Promise.all([
+            calendar.getAllAppointments().catch(() => cachedAppointments),
+            calendar.getAvailableSlots().catch(() => cachedAvailableSlots),
+            sheets.getAllAppointmentRows().catch(() => cachedSheetRows)
+        ]);
+        if (appts) cachedAppointments = appts;
+        if (slots) cachedAvailableSlots = slots;
+        if (sheetsData) cachedSheetRows = sheetsData;
+        lastCalendarFetchTime = now;
+    } catch (e) {
+        console.warn('[Cache] Background refresh error:', e.message);
+    }
+}
+
+// Initialize cache on startup and refresh every 60s in background
+refreshCalendarCache(true);
+setInterval(() => { refreshCalendarCache(false); }, CACHE_TTL_MS);
+
+async function logAppointmentWithRetry(sheetArgs) {
+    try {
+        const logged = await sheets.logAppointment(...sheetArgs);
+        if (logged) return true;
+    } catch (error) {
+        console.error('Google Sheets sync threw:', error.message || error);
+    }
+    storage.enqueue('appointment_sheet', { args: sheetArgs });
+    console.error('Calendar booking succeeded; queued Sheets sync for retry.');
+    return false;
+}
+
+function sendConfirmationEmailWithRetry(email, details) {
+    gmail.sendAppointmentConfirmation(email, details).then(sent => {
+        if (!sent) storage.enqueue('appointment_email', { email, details });
+    }).catch(err => {
+        storage.enqueue('appointment_email', { email, details });
+        console.error('Appointment confirmation email queued for retry:', err.message || err);
+    });
+}
 
 function addLog(source, role, text, sessionId, extra = {}) {
     const log = { source, role, text, sessionId, timestamp: new Date().toISOString(), extra };
@@ -260,12 +506,13 @@ function addLog(source, role, text, sessionId, extra = {}) {
     broadcastDashboardUpdate();
 }
 
-// ── Broadcast function for dashboard ──
-async function broadcastDashboardUpdate() {
+// ── Instant synchronous broadcast for dashboard (uses memory cache) ──
+function broadcastDashboardUpdate() {
     const data = JSON.stringify({
-        appointments: await calendar.getAllAppointments(),
-        availableSlots: await calendar.getAvailableSlots(),
+        appointments: cachedAppointments,
+        availableSlots: cachedAvailableSlots,
         logs: callLogs,
+        recordings: voiceRecordings,
         whatsappStatus: {
             ready: whatsapp.isReady,
             qr: whatsapp.qrCode
@@ -278,18 +525,20 @@ async function broadcastDashboardUpdate() {
     });
 }
 
-wss.on('connection', async (ws) => {
+wss.on('connection', (ws) => {
     console.log('Dashboard client connected');
     const data = JSON.stringify({
-        appointments: await calendar.getAllAppointments(),
-        availableSlots: await calendar.getAvailableSlots(),
+        appointments: cachedAppointments,
+        availableSlots: cachedAvailableSlots,
         logs: callLogs,
+        recordings: voiceRecordings,
         whatsappStatus: {
             ready: whatsapp.isReady,
             qr: whatsapp.qrCode
         }
     });
     ws.send(data);
+    refreshCalendarCache(false);
 });
 
 // ── WhatsApp Listeners ──
@@ -323,10 +572,19 @@ app.get('/api/tunnel-url', (req, res) => {
 
 // ── Browser Call Endpoint ──────────────────────────────────────────────────
 app.post('/chat', chatLimiter, async (req, res) => {
-    const { sessionId, message, language } = req.body;
+    const { sessionId, message, language, phone } = req.body;
 
     if (!sessionId || !message || !message.trim()) {
         return res.status(400).json({ error: 'sessionId and message are required.' });
+    }
+
+    if (phone && phone.trim()) {
+        sessionPhones[sessionId] = phone.trim();
+    }
+    // Auto-capture 10-digit phone number if user typed/spoke it
+    const phoneMatch = message.trim().match(/(?:\+?91[\s-]?)?([6-9]\d{9})/);
+    if (phoneMatch) {
+        sessionPhones[sessionId] = phoneMatch[1];
     }
 
     const ip = req.ip || req.connection?.remoteAddress || 'Unknown IP';
@@ -340,18 +598,37 @@ app.post('/chat', chatLimiter, async (req, res) => {
         const bookRegex = /\[BOOK:\s*([^\]]+)\]/i;
         const match = aiResponse.match(bookRegex);
         let booked = false;
+        let callInitiated = false;
+        let confirmationPhone = null;
 
         if (match) {
-            const [time, patientName, reason, doctorNameRaw, email] = match[1].split('|').map(s => (s || '').trim());
+            const [time, patientName, reason, doctorNameRaw, email, tagPhone] = match[1].split('|').map(s => (s || '').trim());
             const doctorName = doctorNameRaw || 'Any';
+            const patientPhone = tagPhone || sessionPhones[sessionId] || phone || '';
+            confirmationPhone = patientPhone;
+
             const result = await calendar.bookAppointment(patientName, time, reason, doctorName, email);
             if (result.success) {
-                await sheets.logAppointment(patientName, "Browser", time, "Browser Chat", doctorName, reason, email);
+                // Log real phone number to Google Sheets column C
+                await logAppointmentWithRetry([patientName, patientPhone || 'N/A', time, "Browser Chat", doctorName, reason, email]);
                 booked = true;
-                if (email) {
+                refreshCalendarCache(true).then(() => broadcastDashboardUpdate()).catch(() => {});
+
+                if (email && gmail.isValidEmail(email)) {
                     const tokenNumber = gmail.tokenFromEventId(result.eventId);
-                    gmail.sendAppointmentConfirmation(email, { patientName, time, doctorName, reason, tokenNumber })
-                        .catch(err => console.error('Confirmation email failed:', err.message || err));
+                    sendConfirmationEmailWithRetry(email, { patientName, time, doctorName, reason, tokenNumber });
+                }
+
+                // Trigger physical cellular confirmation call with ElevenLabs natural voice!
+                if (patientPhone) {
+                    placeConfirmationCall(patientName, patientPhone, doctorName, time, reason)
+                        .then(res => {
+                            if (res.success) {
+                                console.log(`[ConfirmationCall] Call successfully initiated to ${patientPhone}`);
+                            }
+                        })
+                        .catch(err => console.error('[ConfirmationCall] Call error:', err));
+                    callInitiated = true;
                 }
             }
             aiResponse = aiResponse.replace(bookRegex, '').trim();
@@ -365,6 +642,7 @@ app.post('/chat', chatLimiter, async (req, res) => {
             aiResponse = aiResponse.replace(cancelRegex, '').trim();
             if (cancelResult.success) {
                 booked = true;
+                refreshCalendarCache(true).then(() => broadcastDashboardUpdate()).catch(() => {});
             } else {
                 console.error(`Cancel failed for "${patientName}": ${cancelResult.message}`);
                 aiResponse += ` (Note: I couldn't find an appointment under that name to cancel — please double check the name or contact the clinic.)`;
@@ -381,8 +659,9 @@ app.post('/chat', chatLimiter, async (req, res) => {
             const doctorName  = rescheduleMatch[5] ? rescheduleMatch[5].trim() : 'Any';
             const result = await calendar.rescheduleAppointment(oldTime, newTime, patientName, reason, doctorName);
             if (result.success) {
-                await sheets.logAppointment(patientName, "Browser", newTime, "Browser Chat Reschedule", doctorName, reason);
+                await logAppointmentWithRetry([patientName, sessionPhones[sessionId] || phone || "Browser", newTime, "Browser Chat Reschedule", doctorName, reason]);
                 booked = true;
+                refreshCalendarCache(true).then(() => broadcastDashboardUpdate()).catch(() => {});
             }
             aiResponse = aiResponse.replace(rescheduleRegex, '').trim();
         }
@@ -408,7 +687,7 @@ app.post('/chat', chatLimiter, async (req, res) => {
 
         addLog('Browser', 'ai', aiResponse, sessionId);
         broadcastDashboardUpdate();
-        res.json({ reply: aiResponse, booked });
+        res.json({ reply: aiResponse, booked, callInitiated, phone: confirmationPhone });
 
     } catch (err) {
         console.error('Error in /chat:', err);
@@ -623,29 +902,91 @@ function getBaseUrl(req) {
     return process.env.APP_BASE_URL || `${req.protocol}://${req.headers.host}`;
 }
 
+// ── OpenLine Gateway Status ───────────────────────────────────────────
+app.get('/api/openline/status', adminAuth, async (req, res) => {
+    const openlineUrl = process.env.OPENLINE_URL || 'http://127.0.0.1:8989';
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+    try {
+        const resp = await fetch(`${openlineUrl}/v1/devices`, {
+            headers: { 'Authorization': `Bearer ${openlineKey}` },
+            signal: AbortSignal.timeout(2500)
+        });
+        if (!resp.ok) return res.status(resp.status).json({ error: 'OpenLine gateway error' });
+        const data = await resp.json();
+        const activeDevice = (data.devices || []).find(d => d.connected && d.id !== 'mock_phone_test');
+        res.json({
+            online: Boolean(activeDevice),
+            device: activeDevice || null,
+            gatewayUrl: openlineUrl
+        });
+    } catch (e) {
+        res.json({
+            online: false,
+            error: e.message,
+            gatewayUrl: openlineUrl
+        });
+    }
+});
+
 app.post('/api/call-patient', adminAuth, async (req, res) => {
     const { patientName, phone } = req.body;
     if (!patientName || !phone) return res.status(400).json({ error: 'Patient name and phone are required.' });
 
-    if (!twilioClient) {
-        return res.status(500).json({ error: 'Twilio is not configured on the server.' });
-    }
+    const cleanDigits = String(phone).replace(/\D/g, '');
+    const dialPhone = cleanDigits.length === 10 ? cleanDigits : (cleanDigits.length > 10 ? cleanDigits.slice(-10) : cleanDigits);
+
+    // 1. Try OpenLine Physical SIM Cellular Calling (Nothing Phone 2a Jio 4G SIM)
+    const openlineUrl = process.env.OPENLINE_URL || 'http://127.0.0.1:8989';
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
 
     try {
-        const baseUrl = getBaseUrl(req);
-        const callUrl = `${baseUrl}/api/voice?patientName=${encodeURIComponent(patientName)}`;
-        
-        const call = await twilioClient.calls.create({
-            url: callUrl,
-            to: phone,
-            from: process.env.TWILIO_PHONE_NUMBER
+        // Set dynamic conversational prompt so Alex introduces herself and actively listens to the patient
+        await fetch(`${openlineUrl}/v1/agent`, {
+            method: 'PUT',
+            headers: {
+                'Authorization': `Bearer ${openlineKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                ownerName: 'Jeevankishore',
+                about: `You are Alex, the friendly virtual AI receptionist for MedGuard Health Clinic calling patient ${patientName}.
+You are calling to follow up and assist them with their clinic appointments, health checkup, or clinic questions.
+
+Call Instructions:
+1. Greet ${patientName} warmly: "Hello ${patientName}! This is Alex calling from MedGuard Health Clinic. How are you doing today? How can I help you with your health care or appointment?"
+2. Actively listen to whatever ${patientName} says!
+3. If they want to book, reschedule, or cancel appointments, use the respective tools.
+4. If they ask about the clinic address, explain 123 Health Ave, Medical District, NY 10001 (Mon-Fri 9am-6pm) and offer to email directions using send_clinic_location.
+5. Keep answers short, natural, and friendly (1 to 2 sentences). Never dominate or read long paragraphs. Listen attentively!`
+            })
+        }).catch(() => {});
+
+        const openlineRes = await fetch(`${openlineUrl}/v1/calls`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${openlineKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ to: dialPhone, agent: true })
         });
 
-        addLog('Admin', 'system', `Initiated outbound call to ${patientName} at ${phone}`, 'System');
-        res.json({ success: true, callSid: call.sid });
-    } catch (err) {
-        console.error('Error initiating call:', err);
-        res.status(500).json({ error: 'Failed to initiate call: ' + err.message });
+        if (openlineRes.ok) {
+            const data = await openlineRes.json();
+            const callId = data.call?.id;
+            if (callId) {
+                // Record the conversation for the Admin Portal
+                recordCallAudio(callId, patientName, dialPhone, 'Admin Outbound Call', 'Patient Followup & Inquiries');
+                addLog('OpenLine', 'system', `Initiated live interactive Cellular SIM call to ${patientName} at ${dialPhone}`, callId);
+                return res.json({ success: true, callId, provider: 'Nothing Phone 2a (JIO 4G Cellular) + Live AI Voice' });
+            }
+        } else {
+            const errText = await openlineRes.text();
+            console.error('[OpenLine Outbound Error]:', openlineRes.status, errText);
+            return res.status(500).json({ error: `OpenLine Gateway Error: ${errText}` });
+        }
+    } catch (e) {
+        console.warn('OpenLine gateway error:', e.message);
+        return res.status(500).json({ error: `OpenLine Gateway unreachable: ${e.message}` });
     }
 });
 
@@ -756,75 +1097,116 @@ app.post('/api/voice/process', async (req, res) => {
     res.send(twiml.toString());
 });
 
+// ── Admin Dashboard Endpoint (Instant Memory-Cached) ─────────────────────────
+app.get('/api/appointments', adminAuth, async (req, res) => {
+    try {
+        const phoneMap = {};
+        for (const r of cachedSheetRows) {
+            if (r.patient && r.phone && r.phone !== 'N/A' && r.phone !== 'Browser') {
+                phoneMap[r.patient.toLowerCase().trim()] = r.phone;
+            }
+        }
+
+        const sourceAppts = cachedAppointments.length > 0 ? cachedAppointments : await calendar.getAllAppointments();
+        const enriched = sourceAppts.map(apt => {
+            const cleanName = (apt.patientName || '').toLowerCase().trim();
+            const phone = apt.phone || phoneMap[cleanName] || '';
+            return { ...apt, phone };
+        });
+
+        res.json(enriched);
+
+        // Background non-blocking sync if cache is older than 20 seconds
+        if (Date.now() - lastCalendarFetchTime > 20000) {
+            refreshCalendarCache(true).then(() => broadcastDashboardUpdate()).catch(() => {});
+        }
+    } catch (err) {
+        console.error('Error fetching appointments:', err);
+        res.status(500).json({ error: 'Failed to fetch appointments' });
+    }
+});
+
+// ── Voice Recordings Endpoint (for Admin Portal) ───────────────────────────
+app.get('/api/recordings', adminAuth, (req, res) => {
+    res.json(voiceRecordings);
+});
+
+// ── Inbound / Live Phone Call Action Endpoint ──────────────────────────────
 // OpenLine's Gemini phone agent delegates clinic actions here so phone and browser
 // appointments share the same calendar, spreadsheet, and email integrations.
 app.post('/api/phone-call-action', async (req, res) => {
-    const { action, patientName, time, oldTime, doctorName, reason, email } = req.body || {};
+    const { action, patientName, phone, time, doctorName, reason, email, oldTime } = req.body || {};
     const name = typeof patientName === 'string' ? patientName.trim() : '';
+    const callerPhone = typeof phone === 'string' && phone.trim() ? phone.trim() : 'Cellular Call';
+    console.log(`[PhoneCallAction] Received action: ${action} for ${name || patientName}`);
+
     if (!['book', 'cancel', 'reschedule', 'send_location'].includes(action)) {
         return res.status(400).json({ success: false, error: 'Unsupported clinic action.' });
     }
 
     try {
         if (action === 'send_location') {
-            if (!gmail.isValidEmail(email)) return res.status(400).json({ success: false, error: 'A valid email address is required.' });
-            const sent = await gmail.sendClinicLocation(email, name || 'there');
-            return res.status(sent ? 200 : 502).json({ success: sent, message: sent ? 'Clinic location emailed successfully.' : undefined, error: sent ? undefined : 'The email could not be sent.' });
+            if (!gmail.isValidEmail(email)) {
+                return res.status(400).json({ success: false, error: 'A valid email address is required.' });
+            }
+            const sent = await gmail.sendLocationEmail(email, name || 'there');
+            if (sent) {
+                addLog('OpenLine', 'system', `Sent clinic location email to ${email}`, callerPhone);
+            }
+            return res.status(sent ? 200 : 502).json({
+                success: sent,
+                message: sent ? `Clinic location details emailed to ${email}` : undefined,
+                error: sent ? undefined : 'The email could not be sent.',
+            });
         }
-        if (!name) return res.status(400).json({ success: false, error: 'Patient name is required.' });
+
+        if (!name) {
+            return res.status(400).json({ success: false, error: 'Patient name is required.' });
+        }
 
         if (action === 'book') {
-            const result = await calendar.bookAppointment(name, time, reason, doctorName || 'General Physician', email);
-            if (!result.success) return res.status(409).json(result);
-            const sheetArgs = [name, 'Phone Call', time, 'OpenLine', doctorName || 'General Physician', reason, email];
-            let followUpPending = false;
-            try { await sheets.logAppointment(...sheetArgs); }
-            catch (error) {
-                storage.enqueue('appointment_sheet', { args: sheetArgs });
-                followUpPending = true;
-                console.error('Calendar booking succeeded; queued Sheets sync:', error.message || error);
+            const doc = doctorName || 'Dr. K.I. Joseph';
+            const result = await calendar.bookAppointment(name, time, reason, doc, email);
+            if (!result.success) {
+                return res.status(409).json({ ...result, error: result.message });
             }
+            const sheetArgs = [name, callerPhone, time, 'OpenLine', doc, reason, email];
+            const sheetsOk = await logAppointmentWithRetry(sheetArgs);
             if (email && gmail.isValidEmail(email)) {
-                const details = {
-                    patientName: name, time, doctorName: doctorName || 'General Physician', reason,
-                    tokenNumber: gmail.tokenFromEventId(result.eventId),
-                };
-                gmail.sendAppointmentConfirmation(email, details).then(sent => {
-                    if (!sent) storage.enqueue('appointment_email', { email, details });
-                }).catch(err => {
-                    storage.enqueue('appointment_email', { email, details });
-                    console.error('OpenLine appointment email queued for retry:', err.message || err);
-                });
+                const tokenNumber = gmail.tokenFromEventId(result.eventId);
+                sendConfirmationEmailWithRetry(email, { patientName: name, time, doctorName: doc, reason, tokenNumber });
             }
-            return res.json({ success: true, message: followUpPending
-                ? 'Appointment booked. The calendar record is confirmed; the clinic log is syncing.'
-                : 'Appointment booked successfully.' });
+            refreshCalendarCache(true).then(() => broadcastDashboardUpdate()).catch(() => {});
+            addLog('OpenLine', 'system', `Booked appointment via cellular call for ${name} with ${doc}`, callerPhone);
+            return res.json({
+                success: true,
+                message: sheetsOk
+                    ? `Appointment confirmed with ${doc}`
+                    : `Appointment booked with ${doc}. The calendar record is confirmed; the clinic log is syncing.`,
+            });
         }
 
         if (action === 'cancel') {
             const result = await calendar.cancelAppointment(name);
-            return res.status(result.success ? 200 : 404).json({ ...result, message: result.success ? 'Appointment cancelled.' : result.message });
+            if (!result.success) {
+                return res.status(404).json({ ...result, error: result.message, message: result.message });
+            }
+            refreshCalendarCache(true).then(() => broadcastDashboardUpdate()).catch(() => {});
+            addLog('OpenLine', 'system', `Cancelled appointment via cellular call for ${name}`, callerPhone);
+            return res.json({ ...result, message: `Appointment cancelled for ${name}` });
         }
 
-        const result = await calendar.rescheduleAppointment(oldTime, time, name, reason, doctorName || 'General Physician');
-        if (result.success) {
-            await sheets.logAppointment(name, 'Phone Call', time, 'OpenLine Reschedule', doctorName || 'General Physician', reason, email);
+        const result = await calendar.rescheduleAppointment(oldTime, time, name, reason, doctorName);
+        if (!result.success) {
+            return res.status(409).json({ ...result, error: result.message });
         }
-        return res.status(result.success ? 200 : 409).json(result);
+        await logAppointmentWithRetry([name, callerPhone, time, 'OpenLine Reschedule', doctorName || 'Existing Doctor', reason, email]);
+        refreshCalendarCache(true).then(() => broadcastDashboardUpdate()).catch(() => {});
+        addLog('OpenLine', 'system', `Rescheduled appointment via cellular call for ${name}`, callerPhone);
+        return res.json(result);
     } catch (err) {
-        console.error('OpenLine clinic action failed:', err);
+        console.error('[PhoneCallAction] Error:', err);
         return res.status(500).json({ success: false, error: 'Clinic action failed. Please try again.' });
-    }
-});
-
-// ── Admin Dashboard Endpoint ───────────────────────────────────────────────
-app.get('/api/appointments', adminAuth, async (req, res) => {
-    try {
-        const appointments = await calendar.getAllAppointments();
-        res.json(appointments);
-    } catch (err) {
-        console.error('Error fetching appointments:', err);
-        res.status(500).json({ error: 'Failed to fetch appointments' });
     }
 });
 
@@ -835,7 +1217,10 @@ app.get('/api/appointments', adminAuth, async (req, res) => {
 // ════════════════════════════════════════════════
 app.post('/api/doctor/prescription', adminAuth, async (req, res) => {
     try {
-        const newPrescription = req.body;
+        const newPrescription = req.body || {};
+        if (!newPrescription.patientName || !newPrescription.appointmentDate) {
+            return res.status(400).json({ error: 'patientName and appointmentDate are required.' });
+        }
         newPrescription.prescribedAt = new Date().toISOString();
 
         storage.upsertPrescription(newPrescription);
@@ -845,7 +1230,7 @@ app.post('/api/doctor/prescription', adminAuth, async (req, res) => {
 
         // Optionally email the prescription to the patient
         let emailed = false;
-        if (newPrescription.patientEmail) {
+        if (newPrescription.patientEmail && gmail.isValidEmail(newPrescription.patientEmail)) {
             const details = {
                 patientName: newPrescription.patientName,
                 doctorName: newPrescription.doctorName,
@@ -897,62 +1282,18 @@ app.get('/api/prescription/:patientName', async (req, res) => {
     }
 });
 
-// ════════════════════════════════════════════════
-// ── BLINKIT ORDER ENDPOINT ────────────────────
-// POST /api/blinkit-order
-// Simulates the MCP / Blinkit integration.
-// Logs the order to the admin Live Logs dashboard.
-// ════════════════════════════════════════════════
-app.post('/api/blinkit-order', async (req, res) => {
-    const { patientName, medicines, address, phone, doctorName, diagnosis } = req.body;
-
-    // Validate required fields
-    if (!patientName || !address || !phone) {
-        return res.status(400).json({ error: 'patientName, address, and phone are required.' });
-    }
-    if (!medicines || !Array.isArray(medicines) || medicines.length === 0) {
-        return res.status(400).json({ error: 'No medicines to order.' });
-    }
-
-    const medNames = medicines.map(m => m.name).join(', ');
-    const logText  = `🛒 Blinkit Order — Patient: ${patientName} | Medicines: ${medNames} | Address: ${address} | Phone: ${phone}`;
-
-    // Log to admin dashboard live logs
-    addLog('Blinkit', 'blinkit', logText, patientName, {
-        patientName,
-        medicines,
-        address,
-        phone,
-        doctorName: doctorName || '—',
-        diagnosis:  diagnosis  || '—',
-        orderedAt:  new Date().toISOString(),
-    });
-
-    console.log(`[Blinkit Order] ${patientName} | ${medNames} | → ${address} | 📞 ${phone}`);
-
-    // ── Simulate MCP Blinkit API call ──
-    // In production, you'd call Blinkit's real API here with auth credentials.
-    // For now we simulate a ~1.5s processing delay and always succeed.
-    await new Promise(resolve => setTimeout(resolve, 1500));
-
-    res.json({
-        success:   true,
-        orderId:   'BLK-' + Date.now(),
-        message:   `Order placed! Medicines will be delivered to ${address} within 10–15 minutes.`,
-        estimatedDelivery: '10–15 minutes',
-    });
-});
-
 // Retry durable side effects (Sheets/email) after a booking has already succeeded in Calendar.
 let retryWorkerRunning = false;
 setInterval(async () => {
     if (retryWorkerRunning) return;
     retryWorkerRunning = true;
     try {
-        for (const job of storage.pendingJobs()) {
+        for (const job of storage.pendingJobs(25, { dueOnly: true })) {
             try {
-                if (job.type === 'appointment_sheet') await sheets.logAppointment(...job.body.args);
-                else if (job.type === 'appointment_email') {
+                if (job.type === 'appointment_sheet') {
+                    const logged = await sheets.logAppointment(...job.body.args);
+                    if (!logged) throw new Error('Google Sheets log failed.');
+                } else if (job.type === 'appointment_email') {
                     const sent = await gmail.sendAppointmentConfirmation(job.body.email, job.body.details);
                     if (!sent) throw new Error('Email provider did not accept the message.');
                 } else if (job.type === 'prescription_email') {
@@ -980,12 +1321,20 @@ app.get('/health', (_req, res) => res.json({
     },
     at: new Date().toISOString(),
 }));
-
 // ── Start WhatsApp and Server ──────────────────────────────────────────────
 whatsapp.start();
-cronJobs.startCronJobs();
+cronJobs.startCronJobs(whatsapp);
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
+server.listen(PORT, '0.0.0.0', () => {
     console.log(`AI Receptionist Server running on port ${PORT}`);
+    console.log(`  ➜ Local:   http://localhost:${PORT}`);
+    const nets = os.networkInterfaces();
+    for (const ifaces of Object.values(nets)) {
+        for (const info of ifaces || []) {
+            if (info.family === 'IPv4' && !info.internal) {
+                console.log(`  ➜ Network: http://${info.address}:${PORT}`);
+            }
+        }
+    }
 });

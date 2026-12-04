@@ -14,6 +14,12 @@ function extractPatientName(summary) {
     return match ? match[1].trim() : summary;
 }
 
+function extractDoctorName(summary) {
+    if (!summary) return null;
+    const match = summary.match(/^Appointment\s+with\s+(.+?):/i);
+    return match ? match[1].trim() : null;
+}
+
 async function getAvailableSlots() {
     // Generate some mock slots for the next 2 days starting from tomorrow at 9 AM, 11 AM, 2 PM, 4 PM
     // In a real production system, you'd query calendar.freebusy to find exact gaps.
@@ -47,7 +53,8 @@ async function getAvailableSlots() {
         });
 
         const bookedTimes = res.data.items.map(event => {
-            if (event.start.dateTime) return new Date(event.start.dateTime).getTime();
+            if (event.status === 'cancelled' || event.transparency === 'transparent') return null;
+            if (event.start?.dateTime) return new Date(event.start.dateTime).getTime();
             return null;
         }).filter(t => t !== null);
 
@@ -90,7 +97,7 @@ async function getAllAppointments() {
     }
 }
 
-async function bookAppointment(patientName, time, reason, doctorName, email) {
+async function bookAppointment(patientName, time, reason, doctorName, email, options = {}) {
     try {
         const startTime = new Date(time);
         if (!patientName || Number.isNaN(startTime.getTime()) || startTime <= new Date()) {
@@ -107,6 +114,8 @@ async function bookAppointment(patientName, time, reason, doctorName, email) {
             orderBy: 'startTime',
         });
         const conflict = (existing.data.items || []).some(event => {
+            if (options.excludeEventId && event.id === options.excludeEventId) return false;
+            if (event.status === 'cancelled' || event.transparency === 'transparent') return false;
             const existingStart = new Date(event.start?.dateTime || event.start?.date).getTime();
             const existingEnd = new Date(event.end?.dateTime || event.end?.date).getTime();
             return Number.isFinite(existingStart) && Number.isFinite(existingEnd)
@@ -146,7 +155,7 @@ async function bookAppointment(patientName, time, reason, doctorName, email) {
 async function cancelAppointment(patientName) {
     try {
         const events = await getAllAppointments();
-        const eventToCancel = events.find(e => e.patientName.toLowerCase() === patientName.toLowerCase());
+        const eventToCancel = events.find(e => e.patientName.toLowerCase() === String(patientName || '').toLowerCase());
         if (!eventToCancel) return { success: false, message: 'Appointment not found.' };
 
         await calendar.events.delete({
@@ -170,14 +179,33 @@ async function rescheduleAppointment(oldTime, newTime, patientName, reason, doct
             singleEvents: true,
             orderBy: 'startTime',
         });
-        const old = (events.data.items || []).find(event =>
-            extractPatientName(event.summary).toLowerCase() === String(patientName).toLowerCase()
-            && (!oldTime || new Date(event.start?.dateTime || event.start?.date).getTime() === new Date(oldTime).getTime())
+        const patientMatches = (events.data.items || []).filter(event =>
+            event.status !== 'cancelled'
+            && extractPatientName(event.summary).toLowerCase() === String(patientName || '').trim().toLowerCase()
         );
+        const parsedOldTime = oldTime ? new Date(oldTime).getTime() : NaN;
+        let old = null;
+        if (!oldTime) {
+            old = patientMatches[0] || null;
+        } else if (!Number.isNaN(parsedOldTime)) {
+            old = patientMatches.find(event =>
+                new Date(event.start?.dateTime || event.start?.date).getTime() === parsedOldTime
+            ) || null;
+        } else if (patientMatches.length === 1) {
+            old = patientMatches[0];
+        }
         if (!old) return { success: false, message: 'The existing appointment could not be found.' };
 
+        const resolvedDoctor = doctorName || extractDoctorName(old.summary) || 'Doctor';
         // Create the replacement first so a calendar failure never deletes the patient's booking.
-        const replacement = await bookAppointment(patientName, newTime, reason || old.description, doctorName || 'Doctor', old.extendedProperties?.private?.patientEmail);
+        const replacement = await bookAppointment(
+            patientName,
+            newTime,
+            reason || old.description,
+            resolvedDoctor,
+            old.extendedProperties?.private?.patientEmail,
+            { excludeEventId: old.id }
+        );
         if (!replacement.success) return replacement;
         try {
             await calendar.events.delete({ calendarId: CALENDAR_ID, eventId: old.id });

@@ -1,13 +1,12 @@
 /* ════════════════════════════════════════════════
    MedGuard Admin Dashboard — admin.js
-   Now with WebSocket live logs + Blinkit order rendering
+   Now with WebSocket live logs + SIM Telephony Voice Gateway
    ════════════════════════════════════════════════ */
 
 'use strict';
 
 let allLogs = [];
 let currentFilter = 'all';
-let blinkitOrderCount = 0;
 let lastSeenLogKey = null;
 
 // ════════════════════════════════════════════════
@@ -138,6 +137,7 @@ async function fetchAppointments() {
             return;
         }
         const appointments = await response.json();
+        fetchRecordings();
 
         // Stats
         animateCount(document.getElementById('total-bookings'), appointments.length);
@@ -164,7 +164,7 @@ async function fetchAppointments() {
                 <td>${esc(apt.reason)}</td>
                 <td>
                     <span class="status-badge">Confirmed</span>
-                    <button class="btn-rx" style="color: #6366f1; border-color: rgba(99,102,241,0.3); background: rgba(99,102,241,0.15); margin-right: 0.5rem;" onclick="callPatient('${esc(apt.patientName)}')">📞 Call</button>
+                    <button class="btn-rx" style="color: #db2777; border-color: rgba(219,39,119,0.3); background: rgba(219,39,119,0.1); margin-right: 0.5rem;" onclick="callPatient('${esc(apt.patientName)}', '${esc(apt.phone || '')}')">📞 Call</button>
                     <button class="btn-rx" onclick="openRxModal('${esc(apt.patientName)}', '${esc(apt.time)}', '${esc(apt.email || '')}')">Write Rx</button>
                 </td>
             `;
@@ -203,10 +203,13 @@ function initWebSocket() {
 
     ws.onmessage = ({ data }) => {
         try {
-            const { appointments = [], availableSlots = [], logs = [], whatsappStatus } = JSON.parse(data);
+            const { appointments = [], availableSlots = [], logs = [], recordings = [], whatsappStatus } = JSON.parse(data);
 
             // Update appointments silently
             updateAppointmentsFromWS(appointments);
+
+            // Update voice recordings
+            updateRecordings(recordings);
 
             // Play a notification sound + toast when a genuinely new log entry arrives
             // (not on every periodic WS push — only when the newest entry actually changed).
@@ -214,8 +217,8 @@ function initWebSocket() {
                 const newestKey = logs[0].timestamp + logs[0].text;
                 if (lastSeenLogKey !== null && newestKey !== lastSeenLogKey) {
                     playAdminNotifySound();
-                    const src = logs[0].source === 'Blinkit' ? '🛒 New Blinkit order' : `📨 New activity from ${logs[0].source || 'patient'}`;
-                    showToast(src, logs[0].source === 'Blinkit' ? 'info' : 'success');
+                    const src = `📨 New activity from ${logs[0].source || 'patient'}`;
+                    showToast(src, 'info');
                 }
                 lastSeenLogKey = newestKey;
             }
@@ -224,11 +227,10 @@ function initWebSocket() {
             allLogs = logs;
             renderLogs();
 
-            // Update Blinkit count
-            const blinkitLogs = logs.filter(l => l.source === 'Blinkit');
-            blinkitOrderCount = blinkitLogs.length;
-            const bc = document.getElementById('blinkit-count');
-            if (bc) animateCount(bc, blinkitOrderCount);
+            // Update SIM Voice Calls count
+            const callLogs = logs.filter(l => l.source === 'OpenLine' || l.source === 'Phone' || l.source === 'Twilio');
+            const cc = document.getElementById('calls-count');
+            if (cc) animateCount(cc, callLogs.length || recordings.length || 0);
 
             const lc = document.getElementById('logsCountBadge');
             if (lc) lc.textContent = logs.length;
@@ -259,14 +261,76 @@ function initWebSocket() {
 }
 
 // ════════════════════════════════════════════════
+// Voice Call Recordings Rendering
+// ════════════════════════════════════════════════
+function updateRecordings(recordings = []) {
+    const tbody = document.getElementById('recordings-body');
+    const badge = document.getElementById('recordingsCountBadge');
+    if (badge) badge.textContent = `${recordings.length} Call${recordings.length === 1 ? '' : 's'}`;
+    if (!tbody) return;
+
+    if (!recordings || !recordings.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="loading-state">No call recordings yet. Automated confirmation calls placed to patients will appear here!</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = recordings.map(r => `
+        <tr>
+            <td style="font-weight:600; color:#1e293b;">
+                <span style="font-size:1.1rem; margin-right:4px;">👤</span>${esc(r.patientName || 'Patient')}
+            </td>
+            <td style="color:#ec4899; font-weight:600; font-family:monospace;">
+                +91 ${esc(r.phone || 'N/A')}
+            </td>
+            <td>
+                <span class="recording-tag" style="background:#fdf2f8; color:#be185d; border:1px solid #fbcfe8; padding:3px 8px; border-radius:99px; font-size:0.75rem; font-weight:600;">
+                    📱 SIM · ElevenLabs
+                </span>
+            </td>
+            <td style="font-size:0.8rem; color:#64748b;">
+                ${esc(r.time || new Date(r.timestamp).toLocaleTimeString())}
+            </td>
+            <td>
+                <span class="status-badge" style="background:${(r.status || '').includes('Fail') ? '#ffe4e6' : '#dcfce7'}; color:${(r.status || '').includes('Fail') ? '#e11d48' : '#15803d'}; border-radius:99px; padding:3px 8px; font-size:0.75rem; font-weight:600;">
+                    ${esc(r.status || 'Active')}
+                </span>
+            </td>
+            <td>
+                ${r.audioUrl ? `
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <audio controls preload="none" style="height:32px; width:220px; outline:none; border-radius:16px;">
+                            <source src="${r.audioUrl}" type="${r.audioUrl.endsWith('.wav') ? 'audio/wav' : 'audio/mpeg'}">
+                            Your browser does not support audio playback.
+                        </audio>
+                        <a href="${r.audioUrl}" download target="_blank" style="color:#ec4899; text-decoration:none; font-size:1.1rem;" title="Download recording">⬇️</a>
+                    </div>
+                ` : '<span style="color:#94a3b8; font-size:0.8rem;">No audio</span>'}
+            </td>
+        </tr>
+    `).join('');
+}
+
+async function fetchRecordings() {
+    try {
+        const res = await fetch('/api/recordings');
+        if (res.ok) {
+            const data = await res.json();
+            updateRecordings(data);
+        }
+    } catch (e) {
+        console.warn('Failed to fetch recordings:', e);
+    }
+}
+
+// ════════════════════════════════════════════════
 // Twilio Calling
 // ════════════════════════════════════════════════
-async function callPatient(patientName) {
+async function callPatient(patientName, defaultPhone = '') {
     if (!patientName) {
         patientName = prompt('Enter patient name:');
         if (!patientName) return;
     }
-    const phone = prompt(`Enter phone number to call ${patientName} (e.g. +919876543210):`);
+    const phone = prompt(`Enter phone number to call ${patientName} via Nothing Phone 2a (JIO 4G SIM):`, defaultPhone || '9442922888');
     if (!phone) return;
 
     try {
@@ -317,14 +381,22 @@ function setLogFilter(filter, btn) {
 // ════════════════════════════════════════════════
 // Render Logs
 // ════════════════════════════════════════════════
+function formatLocalDateKey(date) {
+    if (Number.isNaN(date.getTime())) return '';
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
 function renderLogs() {
     const box = document.getElementById('logsBox');
     if (!box) return;
 
     let filtered = allLogs;
 
-    if (currentFilter === 'blinkit') {
-        filtered = allLogs.filter(l => l.source === 'Blinkit');
+    if (currentFilter === 'calls') {
+        filtered = allLogs.filter(l => l.source === 'OpenLine' || l.source === 'Phone' || l.source === 'Twilio');
     } else if (currentFilter === 'user') {
         filtered = allLogs.filter(l => l.role === 'user');
     } else if (currentFilter === 'ai') {
@@ -337,14 +409,17 @@ function renderLogs() {
     const from = document.getElementById('logFrom')?.value;
     const to = document.getElementById('logTo')?.value;
     filtered = filtered.filter(log => {
-        const at = new Date(log.timestamp);
-        const day = Number.isNaN(at.getTime()) ? '' : at.toISOString().slice(0, 10);
+        const day = formatLocalDateKey(new Date(log.timestamp));
         const haystack = [log.text, log.sessionId, log.source, log.role, log.extra?.patientName, log.extra?.phone].join(' ').toLowerCase();
-        return (!search || haystack.includes(search)) && (!from || day >= from) && (!to || day <= to);
+        if (search && !haystack.includes(search)) return false;
+        if ((from || to) && !day) return false;
+        if (from && day < from) return false;
+        if (to && day > to) return false;
+        return true;
     });
 
     if (!filtered.length) {
-        box.innerHTML = `<div style="text-align:center;color:#4b5563;font-size:0.85rem;padding:2rem;">${currentFilter === 'blinkit' ? '🛒 No Blinkit orders yet.' : 'No activity yet.'}</div>`;
+        box.innerHTML = `<div style="text-align:center;color:#4b5563;font-size:0.85rem;padding:2rem;">${currentFilter === 'calls' ? '🎙️ No phone calls yet.' : 'No activity yet.'}</div>`;
         return;
     }
 
@@ -358,41 +433,27 @@ function renderLogs() {
 
 function buildLogEntry(log) {
     const time = new Date(log.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const isBlinkit = log.source === 'Blinkit';
     const isCodeRed = log.extra?.type === 'code_red';
+    const isCall = log.source === 'OpenLine' || log.source === 'Phone';
 
     // Source badge
     let srcClass = 'system-src';
     let srcLabel = log.source || 'System';
     if (isCodeRed)                        { srcClass = 'code-red-src'; srcLabel = '🚨 EMERGENCY'; }
-    else if (isBlinkit)                   { srcClass = 'blinkit-src'; srcLabel = '🛒 Blinkit'; }
+    else if (isCall)                      { srcClass = 'system-src';  srcLabel = '🎙️ ' + log.source; }
     else if (log.role === 'user')         { srcClass = 'user-src';    srcLabel = '👤 ' + (log.source || 'Patient'); }
     else if (log.role === 'ai')           { srcClass = 'ai-src';      srcLabel = '🤖 AI'; }
     else if (log.source === 'WhatsApp')   { srcClass = 'user-src';    srcLabel = '💬 WhatsApp'; }
 
     // Role icon
-    const icon = log.role === 'emergency' ? '🚨' : log.role === 'user' ? '👤' : log.role === 'ai' ? '🤖' : isBlinkit ? '🛒' : '⚙️';
-
-    // Blinkit detail panel
-    let blinkitDetail = '';
-    if (isBlinkit && log.extra) {
-        const meds = (log.extra.medicines || []).map(m => `${m.name} (${m.dosage})`).join(', ');
-        blinkitDetail = `
-            <div class="blinkit-detail">
-                📦 <span>Medicines:</span> ${esc(meds || '—')}<br>
-                📍 <span>Address:</span> ${esc(log.extra.address || '—')}<br>
-                📞 <span>Phone:</span> ${esc(log.extra.phone || '—')}<br>
-                👨‍⚕️ <span>Doctor:</span> ${esc(log.extra.doctorName || '—')} &nbsp;·&nbsp; <span>Diagnosis:</span> ${esc(log.extra.diagnosis || '—')}
-            </div>`;
-    }
+    const icon = log.role === 'emergency' ? '🚨' : isCall ? '🎙️' : log.role === 'user' ? '👤' : log.role === 'ai' ? '🤖' : '⚙️';
 
     // IP info
-    const ipInfo = (!isBlinkit && log.extra?.ip)
+    const ipInfo = log.extra?.ip
         ? `<div style="font-size:0.65rem;color:#4b5563;margin-top:0.25rem;">IP: ${esc(log.extra.ip)}</div>`
         : '';
 
     const entryClass = isCodeRed ? 'log-entry code-red'
-        : isBlinkit ? 'log-entry blinkit'
         : log.role === 'user'    ? 'log-entry user'
         : log.role === 'ai'      ? 'log-entry ai'
         : 'log-entry system';
@@ -400,11 +461,9 @@ function buildLogEntry(log) {
     return `<div class="${entryClass}">
         <div class="log-meta">
             <span class="log-source ${srcClass}">${srcLabel}</span>
-            ${isBlinkit ? '<span class="blinkit-badge">⚡ New Order</span>' : ''}
             <span class="log-time">${time}</span>
         </div>
         <div class="log-text">${icon} ${esc(log.text)}</div>
-        ${blinkitDetail}
         ${ipInfo}
     </div>`;
 }
@@ -580,7 +639,7 @@ async function startGoogleReauth() {
 // ════════════════════════════════════════════════
 const charts = {}; // id -> Chart instance, so refreshes update in place
 
-const CHART_COLORS = ['#818cf8', '#34d399', '#fbbf24', '#f472b6', '#38bdf8', '#a78bfa', '#fb923c', '#4ade80'];
+const CHART_COLORS = ['#ec4899', '#f43f5e', '#fb7185', '#f472b6', '#db2777', '#be185d', '#fda4af', '#f43f5e'];
 
 function upsertChart(id, config) {
     const canvas = document.getElementById(id);
@@ -595,7 +654,7 @@ function upsertChart(id, config) {
 
 const AXIS_STYLE = {
     ticks: { color: '#64748b', font: { size: 11 } },
-    grid: { color: 'rgba(255,255,255,0.05)' },
+    grid: { color: 'rgba(244, 114, 182, 0.15)' },
 };
 
 async function fetchAnalytics() {
@@ -613,10 +672,10 @@ async function fetchAnalytics() {
                 labels: a.trend.map(t => t.day),
                 datasets: [{
                     data: a.trend.map(t => t.count),
-                    borderColor: '#818cf8',
-                    backgroundColor: 'rgba(129,140,248,0.12)',
+                    borderColor: '#ec4899',
+                    backgroundColor: 'rgba(236,72,153,0.12)',
                     fill: true, tension: 0.35,
-                    pointRadius: 3, pointBackgroundColor: '#818cf8',
+                    pointRadius: 4, pointBackgroundColor: '#db2777',
                 }],
             },
             options: {
@@ -689,10 +748,94 @@ async function fetchAnalytics() {
 }
 
 // ════════════════════════════════════════════════
+// Admin Tab Switching (Dashboard vs SIM Gateway)
+// ════════════════════════════════════════════════
+function switchAdminTab(tab) {
+    const dashView = document.getElementById('view-dashboard');
+    const openlineView = document.getElementById('view-openline');
+    const navDash = document.getElementById('tab-nav-dashboard');
+    const navOpenline = document.getElementById('tab-nav-openline');
+
+    if (tab === 'openline') {
+        if (dashView) dashView.style.display = 'none';
+        if (openlineView) openlineView.style.display = 'flex';
+        if (navDash) navDash.classList.remove('active');
+        if (navOpenline) navOpenline.classList.add('active');
+        // Refresh iframe and status on switch
+        updateCellularStatus();
+    } else {
+        if (openlineView) openlineView.style.display = 'none';
+        if (dashView) dashView.style.display = 'block';
+        if (navOpenline) navOpenline.classList.remove('active');
+        if (navDash) navDash.classList.add('active');
+    }
+}
+
+function reloadOpenlineIframe() {
+    const frame = document.getElementById('openlineIframe');
+    if (frame) {
+        frame.src = 'http://localhost:8989';
+        showToast('Refreshing JK AutoLink Console...', 'info');
+    }
+}
+
+// ════════════════════════════════════════════════
 // Boot
 // ════════════════════════════════════════════════
+async function updateCellularStatus() {
+    try {
+        const res = await fetch('/api/openline/status');
+        if (!res.ok) return;
+        const data = await res.json();
+        const label = document.getElementById('cellularStatusLabel');
+        const details = document.getElementById('cellularDetails');
+        const dot = document.getElementById('cellularDot');
+
+        // Gateway view elements
+        const gwDevice = document.getElementById('gw-device-name');
+        const gwCarrier = document.getElementById('gw-carrier-name');
+        const gwBattery = document.getElementById('gw-battery-pct');
+        const gwAudio = document.getElementById('gw-audio-status');
+
+        if (data.online && data.device) {
+            const h = data.device.health || {};
+            const devName = data.device.name || 'Nothing Phone (2a)';
+            const carrier = h.carrier || 'JIO 4G';
+            const battery = h.battery !== undefined ? h.battery + '%' : '100%';
+            const audioState = h.audio === 'running' ? '16 kHz PCM · Live AI' : (h.audio || 'Active');
+
+            if (label) label.textContent = 'SIM Online (Active)';
+            if (details) details.textContent = `${devName} · ${carrier} · ${battery}`;
+            if (dot) {
+                dot.style.background = '#10b981';
+                dot.style.boxShadow = '0 0 10px #10b981';
+            }
+
+            if (gwDevice) gwDevice.textContent = devName;
+            if (gwCarrier) gwCarrier.textContent = carrier;
+            if (gwBattery) gwBattery.textContent = battery + (h.charging ? ' ⚡' : '');
+            if (gwAudio) gwAudio.textContent = audioState;
+        } else {
+            if (label) label.textContent = 'SIM Gateway Standby';
+            if (details) details.textContent = 'Connecting to JK AutoLink...';
+            if (dot) {
+                dot.style.background = '#f59e0b';
+                dot.style.boxShadow = '0 0 10px #f59e0b';
+            }
+            if (gwDevice) gwDevice.textContent = 'Hardware Standby';
+            if (gwAudio) gwAudio.textContent = 'Standby';
+        }
+    } catch (e) {
+        // ignore
+    }
+}
+
 fetchAppointments();
 setInterval(fetchAppointments, 30000);
+fetchRecordings();
+setInterval(fetchRecordings, 15000);
+updateCellularStatus();
+setInterval(updateCellularStatus, 15000);
 initWebSocket();
 renderDoctors();
 checkGoogleAuth();
