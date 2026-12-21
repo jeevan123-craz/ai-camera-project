@@ -403,6 +403,40 @@ nav {
     font-size: 0.95rem;
 }
 
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.print-btn {
+    background: linear-gradient(135deg, #0f172a, #1e3a8a);
+    border: 1px solid #1e3a8a;
+    color: #ffffff;
+    padding: 0.75rem 1.35rem;
+    border-radius: 0.75rem;
+    font-weight: 600;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    box-shadow: 0 4px 15px rgba(15, 23, 42, 0.16);
+}
+
+.print-btn:hover {
+    background: linear-gradient(135deg, #1e293b, #1d4ed8);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(30, 58, 138, 0.28);
+}
+
+.print-only,
+.print-only-inline {
+    display: none;
+}
+
 .refresh-btn {
     position: relative;
     background: #ffffff;
@@ -706,4 +740,554 @@ nav {
     border: 1.5px solid rgba(59, 130, 246, 0.25);
     overflow: hidden;
     box-shadow: 0 12px 36px rgba(59, 130, 246, 0.08), 0 4px 14px rgba(236, 72, 153, 0.05);
+}
+
+/* ════════════════════════════════════════════════
+   PROFESSIONAL PRINT / PDF REPORT DESIGN
+   ════════════════════════════════════════════════ */
+@page {
+    size: A4 portrait;
+    margin: 13mm 13mm 15mm 13mm;
+    @bottom-left {
+        content: "MedGuard Health Clinic — Confidential Operations Report";
+        font-family: 'Outfit', 'Segoe UI', Arial, sans-serif;
+        font-size: 7.5pt;
+        color: #64748b;
+    }
+    @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: 'Outfit', 'Segoe UI', Arial, sans-serif;
+        font-size: 7.5pt;
+        font-weight: 600;
+        color: #334155;
+    }
+}
+
+@media print {
+    * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        animation: none !important;
+        transition: none !important;
+        box-shadow: none !important;
+        text-shadow: none !important;
+    }
+
+    html, body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        font-family: 'Outfit', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif !important;
+        font-size: 9.5pt !important;
+        line-height: 1.45 !important;
+        min-height: 0 !important;
+        height: auto !important;
+        overflow: visible !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* Hide screen-only navigation, ambient effects, filters, controls & iframes */
+    .admin-aurora,
+    .sidebar,
+    .main-header,
+    .header-actions,
+    .log-filter-row,
+    .btn-rx,
+    .reauth-btn,
+    .modal,
+    #toastContainer,
+    #view-openline,
+    .screen-only-inline,
+    .stat-icon,
+    .ws-dot,
+    audio,
+    a[download] {
+        display: none !important;
+    }
+
+    /* Reveal print-only executive header, telemetry bar & footer */
+    .print-only {
+        display: block !important;
+    }
+    .print-only-inline {
+        display: inline !important;
+    }
+
+    /* Always print dashboard cleanly even if SIM Gateway tab was active */
+    #view-dashboard {
+        display: block !important;
+    }
+
+    .dashboard-container {
+        display: block !important;
+        height: auto !important;
+        width: 100% !important;
+    }
+
+    .main-content {
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+        width: 100% !important;
+    }
+
+    /* Remove animated glow borders & decorative overlays */
+    .glow-card {
+        border-radius: 6px !important;
+        background: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        transform: none !important;
+    }
+    .glow-card::before,
+    .sidebar::after {
+        display: none !important;
+        content: none !important;
+    }
+
+    /* ── Official Clinical Letterhead ── */
+    .print-letterhead {
+        display: flex !important;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 16px;
+        padding-bottom: 12px;
+        margin-bottom: 10px;
+        border-bottom: 2.5px solid #0f172a;
+        break-inside: avoid;
+    }
+
+    .print-brand {
+        display: flex;
+        align-items: flex-start;
+        gap: 11px;
+    }
+
+    .print-crest {
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+        background: #0f172a !important;
+        color: #ffffff !important;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        margin-top: 2px;
+    }
+
+    .print-clinic-kicker {
+        font-size: 7.5pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 1.4px;
+        color: #1d4ed8;
+        margin-bottom: 2px;
+    }
+
+    .print-doc-title {
+        font-size: 16pt;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: -0.3px;
+        line-height: 1.15;
+        margin: 0 0 3px 0;
+    }
+
+    .print-clinic-address {
+        font-size: 8pt;
+        color: #475569;
+    }
+
+    .print-meta-box {
+        background: #f8fafc !important;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        padding: 7px 10px;
+        min-width: 195px;
+        font-size: 7.8pt;
+    }
+
+    .print-meta-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 1.5px 0;
+        border-bottom: 1px dotted #e2e8f0;
+    }
+    .print-meta-row:last-child {
+        border-bottom: none;
+    }
+    .print-meta-row span {
+        color: #64748b;
+        font-weight: 500;
+    }
+    .print-meta-row strong {
+        color: #0f172a;
+        font-weight: 700;
+        text-align: right;
+    }
+
+    /* ── System Health Telemetry Strip ── */
+    .print-system-strip {
+        display: grid !important;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin-bottom: 14px;
+        padding: 7px 10px;
+        background: #f1f5f9 !important;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        break-inside: avoid;
+    }
+
+    .print-sys-item {
+        border-right: 1px solid #cbd5e1;
+        padding-right: 8px;
+    }
+    .print-sys-item:last-child {
+        border-right: none;
+        padding-right: 0;
+    }
+    .print-sys-item span {
+        display: block;
+        font-size: 6.8pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.7px;
+        color: #64748b;
+    }
+    .print-sys-item strong {
+        display: block;
+        font-size: 8.2pt;
+        font-weight: 700;
+        color: #0f172a;
+        margin-top: 1px;
+    }
+
+    /* ── Executive KPI Strip ── */
+    .stats-row {
+        display: grid !important;
+        grid-template-columns: repeat(4, 1fr) !important;
+        gap: 9px !important;
+        margin-bottom: 16px !important;
+        break-inside: avoid;
+    }
+
+    .stat-card {
+        padding: 10px 12px !important;
+        border-top: 3px solid #1e3a8a !important;
+        background: #ffffff !important;
+    }
+
+    .stat-head {
+        margin-bottom: 4px !important;
+    }
+
+    .stat-head h3 {
+        font-size: 7.5pt !important;
+        font-weight: 700 !important;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+        color: #475569 !important;
+    }
+
+    .stat-value {
+        font-size: 19pt !important;
+        font-weight: 800 !important;
+        color: #0f172a !important;
+        font-variant-numeric: tabular-nums;
+        margin-bottom: 2px !important;
+        letter-spacing: -0.5px !important;
+    }
+
+    .stat-sub {
+        font-size: 7.2pt !important;
+        color: #64748b !important;
+        font-weight: 500 !important;
+    }
+
+    /* ── Section Headings ── */
+    .doctors-header,
+    .logs-header {
+        margin-bottom: 8px !important;
+        padding-bottom: 4px !important;
+        border-bottom: 1.5px solid #e2e8f0 !important;
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+
+    .doctors-title,
+    .logs-title {
+        font-size: 11pt !important;
+        font-weight: 800 !important;
+        color: #0f172a !important;
+        letter-spacing: -0.1px !important;
+    }
+
+    .doctors-badge,
+    .logs-badge {
+        background: #f1f5f9 !important;
+        border: 1px solid #cbd5e1 !important;
+        color: #1e293b !important;
+        font-size: 7.5pt !important;
+        padding: 2px 8px !important;
+    }
+
+    /* ── Analytics Charts ── */
+    .analytics-section {
+        margin-bottom: 16px !important;
+    }
+
+    .analytics-grid {
+        display: grid !important;
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 10px !important;
+    }
+
+    .chart-card {
+        padding: 10px 12px !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .chart-card h4 {
+        font-size: 7.8pt !important;
+        color: #1e3a8a !important;
+        margin-bottom: 6px !important;
+        letter-spacing: 0.7px !important;
+    }
+
+    .chart-box {
+        height: 155px !important;
+    }
+    .chart-wide .chart-box {
+        height: 165px !important;
+    }
+
+    .chart-box canvas {
+        max-width: 100% !important;
+        max-height: 100% !important;
+    }
+
+    .print-chart-img {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: contain !important;
+        display: block !important;
+    }
+
+    /* ── Compact Clinical Specialists Directory (3 Columns) ── */
+    .doctors-section {
+        margin-top: 14px !important;
+        margin-bottom: 14px !important;
+    }
+
+    .doctors-grid {
+        display: grid !important;
+        grid-template-columns: repeat(3, 1fr) !important;
+        gap: 7px !important;
+    }
+
+    .doctor-card {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        text-align: left !important;
+        gap: 8px !important;
+        padding: 7px 9px !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 6px !important;
+        background: #ffffff !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .doctor-photo {
+        width: 30px !important;
+        height: 30px !important;
+        margin-bottom: 0 !important;
+        border: 1px solid #94a3b8 !important;
+        background: #f1f5f9 !important;
+        flex-shrink: 0;
+    }
+
+    .doctor-info {
+        min-width: 0;
+    }
+
+    .doctor-name {
+        font-size: 8.2pt !important;
+        font-weight: 700 !important;
+        color: #0f172a !important;
+        margin-bottom: 1px !important;
+        line-height: 1.2;
+    }
+
+    .doctor-specialty {
+        font-size: 7pt !important;
+        color: #334155 !important;
+        background: #f1f5f9 !important;
+        border: 1px solid #e2e8f0 !important;
+        padding: 1px 6px !important;
+        display: inline-block;
+    }
+
+    /* ── Corporate Clinical Tables ── */
+    .table-section,
+    .recordings-section {
+        margin-top: 14px !important;
+        margin-bottom: 14px !important;
+    }
+
+    .table-container {
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 6px !important;
+        overflow: visible !important;
+    }
+
+    .glass-table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+        font-size: 8.3pt !important;
+    }
+
+    .glass-table thead {
+        display: table-header-group;
+    }
+
+    .glass-table tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .glass-table th {
+        background: #0f172a !important;
+        color: #ffffff !important;
+        font-size: 7.3pt !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.7px !important;
+        padding: 7px 9px !important;
+        border-bottom: 2px solid #0f172a !important;
+    }
+
+    .glass-table td {
+        padding: 6.5px 9px !important;
+        border-bottom: 1px solid #e2e8f0 !important;
+        color: #1e293b !important;
+        font-size: 8.2pt !important;
+        vertical-align: top;
+    }
+
+    .glass-table tbody tr:nth-child(even) td {
+        background: #f8fafc !important;
+    }
+
+    .glass-table td span[style*="color:#ec4899"] {
+        color: #0f172a !important;
+    }
+
+    .status-badge {
+        background: #f0fdf4 !important;
+        color: #166534 !important;
+        border: 1px solid #86efac !important;
+        font-size: 7.2pt !important;
+        padding: 2px 7px !important;
+    }
+
+    .recording-tag {
+        background: #f1f5f9 !important;
+        color: #1e3a8a !important;
+        border: 1px solid #cbd5e1 !important;
+        font-size: 7.2pt !important;
+        padding: 2px 7px !important;
+    }
+
+    /* ── Expanded Audit Activity Log ── */
+    .logs-section {
+        margin-top: 14px !important;
+    }
+
+    .logs-box {
+        max-height: none !important;
+        overflow: visible !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 6px !important;
+        padding: 8px !important;
+        background: #ffffff !important;
+        gap: 5px !important;
+    }
+
+    .log-entry {
+        background: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-left-width: 3px !important;
+        border-radius: 4px !important;
+        padding: 5px 8px !important;
+        font-size: 8pt !important;
+        line-height: 1.4 !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .log-entry.user { border-left-color: #1d4ed8 !important; }
+    .log-entry.ai { border-left-color: #059669 !important; }
+    .log-entry.system { border-left-color: #475569 !important; }
+
+    .log-source {
+        font-size: 6.8pt !important;
+        padding: 1px 5px !important;
+        background: #f1f5f9 !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+
+    .log-time {
+        font-size: 7.2pt !important;
+        color: #475569 !important;
+    }
+
+    .log-text {
+        color: #0f172a !important;
+    }
+
+    /* ── Executive Sign-Off Footer ── */
+    .print-footer {
+        margin-top: 20px;
+        padding-top: 10px;
+        border-top: 1.5px solid #0f172a;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .print-footer-note {
+        font-size: 7.4pt;
+        color: #475569;
+        margin-bottom: 24px;
+        line-height: 1.45;
+    }
+
+    .print-footer-note strong {
+        color: #0f172a;
+    }
+
+    .print-signatures {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 24px;
+    }
+
+    .print-sig-col {
+        text-align: left;
+    }
+
+    .print-sig-line {
+        border-bottom: 1px solid #334155;
+        height: 20px;
+        margin-bottom: 4px;
+    }
+
+    .print-sig-col span {
+        font-size: 7.4pt;
+        font-weight: 600;
+        color: #475569;
+    }
 }

@@ -117,8 +117,10 @@ function renderDoctors() {
     grid.innerHTML = DOCTORS.map(d => `
         <div class="doctor-card glow-card">
             <img class="doctor-photo" src="${esc(d.photo)}" alt="${esc(d.name)}" onerror="this.onerror=null;this.src='${DOCTOR_PHOTO_FALLBACK}';">
-            <div class="doctor-name">${esc(d.name)}</div>
-            <div class="doctor-specialty">${esc(d.specialty)}</div>
+            <div class="doctor-info">
+                <div class="doctor-name">${esc(d.name)}</div>
+                <div class="doctor-specialty">${esc(d.specialty)}</div>
+            </div>
         </div>
     `).join('');
 }
@@ -304,6 +306,7 @@ function updateRecordings(recordings = []) {
                         </audio>
                         <a href="${r.audioUrl}" download target="_blank" style="color:#ec4899; text-decoration:none; font-size:1.1rem;" title="Download recording">⬇️</a>
                     </div>
+                    <span class="print-only-inline" style="color:#166534; font-weight:600;">Archived (${r.audioUrl.endsWith('.wav') ? 'WAV' : 'MP3'})</span>
                 ` : '<span style="color:#94a3b8; font-size:0.8rem;">No audio</span>'}
             </td>
         </tr>
@@ -771,10 +774,28 @@ function switchAdminTab(tab) {
     }
 }
 
+let currentOpenlineUrl = 'http://localhost:8989';
+
+function applyOpenlineGatewayUrl(url) {
+    if (!url) return;
+    let normalized = url.replace(/\/+$/, '');
+    if (location.hostname === 'localhost' && normalized.startsWith('http://127.0.0.1:')) {
+        normalized = normalized.replace('http://127.0.0.1:', 'http://localhost:');
+    }
+    if (normalized === currentOpenlineUrl) return;
+    currentOpenlineUrl = normalized;
+    const frame = document.getElementById('openlineIframe');
+    const extLink = document.getElementById('openlineExternalLink');
+    const label = document.getElementById('openlineUrlLabel');
+    if (frame && frame.src.replace(/\/+$/, '') !== normalized) frame.src = normalized;
+    if (extLink) extLink.href = normalized;
+    if (label) label.textContent = `(${normalized})`;
+}
+
 function reloadOpenlineIframe() {
     const frame = document.getElementById('openlineIframe');
     if (frame) {
-        frame.src = 'http://localhost:8989';
+        frame.src = currentOpenlineUrl;
         showToast('Refreshing JK AutoLink Console...', 'info');
     }
 }
@@ -787,6 +808,7 @@ async function updateCellularStatus() {
         const res = await fetch('/api/openline/status');
         if (!res.ok) return;
         const data = await res.json();
+        if (data.gatewayUrl) applyOpenlineGatewayUrl(data.gatewayUrl);
         const label = document.getElementById('cellularStatusLabel');
         const details = document.getElementById('cellularDetails');
         const dot = document.getElementById('cellularDot');
@@ -842,3 +864,87 @@ checkGoogleAuth();
 setInterval(checkGoogleAuth, 5 * 60 * 1000); // re-check every 5 min
 fetchAnalytics();
 setInterval(fetchAnalytics, 2 * 60 * 1000); // refresh charts every 2 min
+
+// ════════════════════════════════════════════════
+// Professional Print / PDF Report Preparation
+// ════════════════════════════════════════════════
+function preparePrintReport() {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const reportId = `MGR-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+    const generatedStr = now.toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+    }) + ' IST';
+
+    const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+    };
+
+    setText('printReportId', reportId);
+    setText('printGeneratedAt', generatedStr);
+
+    // Summarize active activity filters for audit context
+    const filterNames = { all: 'All Activity', calls: 'SIM Calls', user: 'Patients', ai: 'AI Responses', whatsapp: 'WhatsApp' };
+    const fromVal = document.getElementById('logFrom')?.value;
+    const toVal = document.getElementById('logTo')?.value;
+    const searchVal = (document.getElementById('logSearch')?.value || '').trim();
+    const scopeParts = [filterNames[currentFilter] || 'All Activity'];
+    if (fromVal || toVal) scopeParts.push(`${fromVal || 'Start'} → ${toVal || 'Now'}`);
+    if (searchVal) scopeParts.push(`"${searchVal}"`);
+    setText('printFilterSummary', scopeParts.join(' · '));
+
+    // Snapshot live sidebar telemetry into the executive header bar
+    setText('printServerStatus', document.getElementById('wsStatusLabel')?.textContent?.trim() || 'Online');
+    const simLabel = document.getElementById('cellularStatusLabel')?.textContent?.trim() || 'Standby';
+    const simDetails = document.getElementById('cellularDetails')?.textContent?.trim() || '';
+    setText('printSimStatus', simDetails ? `${simLabel} (${simDetails})` : simLabel);
+    setText('printGoogleStatus', document.getElementById('gauthLabel')?.textContent?.trim() || 'Unknown');
+    const waText = document.getElementById('whatsapp-status-content')?.textContent?.trim() || '';
+    setText('printWaStatus', waText.includes('Connected') ? 'Connected & Ready' : waText.includes('Scan QR') ? 'Awaiting QR Scan' : (waText || 'Standby'));
+
+    // Replace Chart.js canvases with crisp high-DPI images so charts never clip or blank in print/PDF
+    Object.entries(charts).forEach(([id, chart]) => {
+        const canvas = document.getElementById(id);
+        if (!canvas || !chart || typeof chart.toBase64Image !== 'function') return;
+        const parent = canvas.parentElement;
+        if (!parent) return;
+        parent.querySelectorAll('.print-chart-img').forEach(img => img.remove());
+        try {
+            const img = document.createElement('img');
+            img.className = 'print-chart-img print-only';
+            img.alt = canvas.id;
+            img.src = chart.toBase64Image('image/png', 1);
+            canvas.dataset.prevDisplay = canvas.style.display;
+            canvas.style.display = 'none';
+            parent.appendChild(img);
+        } catch (err) {
+            console.warn('Print chart snapshot skipped for', id, err);
+        }
+    });
+}
+
+function restoreAfterPrint() {
+    document.querySelectorAll('.print-chart-img').forEach(img => img.remove());
+    Object.keys(charts).forEach(id => {
+        const canvas = document.getElementById(id);
+        if (canvas && 'prevDisplay' in canvas.dataset) {
+            canvas.style.display = canvas.dataset.prevDisplay;
+            delete canvas.dataset.prevDisplay;
+        }
+    });
+}
+
+function printAdminReport() {
+    preparePrintReport();
+    window.print();
+}
+
+window.addEventListener('beforeprint', preparePrintReport);
+window.addEventListener('afterprint', restoreAfterPrint);

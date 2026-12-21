@@ -151,6 +151,35 @@
         <!-- Main Content -->
         <main class="main-content">
             <div id="view-dashboard">
+            <!-- ══ PRINT-ONLY OFFICIAL CLINICAL LETTERHEAD ══ -->
+            <section class="print-only print-letterhead" aria-label="Report Header">
+                <div class="print-brand">
+                    <div class="print-crest" aria-hidden="true">
+                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 2v20M2 12h20"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="print-clinic-kicker">MedGuard Health Clinic · Clinical Operations</div>
+                        <h1 class="print-doc-title">Executive Appointments &amp; Telemetry Report</h1>
+                        <div class="print-clinic-address">123 Health Ave, Medical District, NY 10001 &bull; Mon–Fri, 9:00 AM – 6:00 PM &bull; Admin Portal v2.5</div>
+                    </div>
+                </div>
+                <div class="print-meta-box">
+                    <div class="print-meta-row"><span>Report ID</span><strong id="printReportId">MGR-000000</strong></div>
+                    <div class="print-meta-row"><span>Generated</span><strong id="printGeneratedAt">—</strong></div>
+                    <div class="print-meta-row"><span>Prepared By</span><strong>Clinic Administration</strong></div>
+                    <div class="print-meta-row"><span>Scope</span><strong id="printFilterSummary">All Activity</strong></div>
+                </div>
+            </section>
+
+            <section class="print-only print-system-strip" aria-label="System Health Summary">
+                <div class="print-sys-item"><span>Core Server</span><strong id="printServerStatus">Online</strong></div>
+                <div class="print-sys-item"><span>SIM Voice Gateway</span><strong id="printSimStatus">—</strong></div>
+                <div class="print-sys-item"><span>Google Workspace</span><strong id="printGoogleStatus">—</strong></div>
+                <div class="print-sys-item"><span>WhatsApp Agent</span><strong id="printWaStatus">—</strong></div>
+            </section>
+
             <header class="main-header">
                 <div>
                     <div class="header-tag">Live Intelligence &amp; Management</div>
@@ -158,6 +187,14 @@
                     <p>Real-time sync with Google Calendar, Sheets &amp; WhatsApp &nbsp;<span class="ws-dot" id="wsDot"></span></p>
                 </div>
                 <div class="header-actions">
+                    <button class="print-btn" onclick="printAdminReport()" title="Print or save a professional PDF report">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                            <rect x="6" y="14" width="12" height="8"></rect>
+                        </svg>
+                        <span>Print Report</span>
+                    </button>
                     <button class="refresh-btn" onclick="fetchAppointments()">
                         🔄 <span>Refresh Data</span>
                     </button>
@@ -250,7 +287,7 @@
                                 <th>Patient Name</th>
                                 <th>Date &amp; Time</th>
                                 <th>Reason / Symptoms</th>
-                                <th>Status / Action</th>
+                                <th><span class="screen-only-inline">Status / Action</span><span class="print-only-inline">Status</span></th>
                             </tr>
                         </thead>
                         <tbody id="appointments-body">
@@ -313,6 +350,27 @@
                     <div style="text-align:center; color:#4b5563; font-size:0.85rem; padding:2rem;">Waiting for activity…</div>
                 </div>
             </div>
+
+            <!-- ══ PRINT-ONLY EXECUTIVE SIGN-OFF FOOTER ══ -->
+            <footer class="print-only print-footer">
+                <div class="print-footer-note">
+                    <strong>CONFIDENTIAL CLINICAL OPERATIONS DOCUMENT</strong> — Generated automatically by MedGuard AI Admin Portal v2.5. Contains patient scheduling and telephony telemetry intended solely for authorized clinic personnel.
+                </div>
+                <div class="print-signatures">
+                    <div class="print-sig-col">
+                        <div class="print-sig-line"></div>
+                        <span>Reviewed By (Clinic Administrator)</span>
+                    </div>
+                    <div class="print-sig-col">
+                        <div class="print-sig-line"></div>
+                        <span>Medical Director Verification</span>
+                    </div>
+                    <div class="print-sig-col">
+                        <div class="print-sig-line"></div>
+                        <span>Date &amp; Official Stamp</span>
+                    </div>
+                </div>
+            </footer>
             </div> <!-- /#view-dashboard -->
 
             <!-- ══ JK AUTOLINK / SIM GATEWAY VIEW ══ -->
@@ -354,7 +412,7 @@
                         <button class="refresh-btn" style="border-color: rgba(59, 130, 246, 0.3); color: #2563eb;" onclick="reloadOpenlineIframe()">
                             🔄 <span>Reload Console</span>
                         </button>
-                        <a href="http://localhost:8989" target="_blank" class="refresh-btn" style="border-color: rgba(236, 72, 153, 0.3); color: #db2777; text-decoration: none; display: inline-flex; align-items: center; gap: 0.3rem;">
+                        <a id="openlineExternalLink" href="http://localhost:8989" target="_blank" class="refresh-btn" style="border-color: rgba(236, 72, 153, 0.3); color: #db2777; text-decoration: none; display: inline-flex; align-items: center; gap: 0.3rem;">
                             ↗️ <span>Full Screen</span>
                         </a>
                     </div>
@@ -366,7 +424,7 @@
                         <div style="display: flex; align-items: center; gap: 0.6rem; font-size: 0.84rem; font-weight: 700; color: #1e293b;">
                             <span style="display:inline-block; width:9px; height:9px; border-radius:50%; background:#10b981; box-shadow: 0 0 8px #10b981;"></span>
                             <span>JK AutoLink Web Control Console</span>
-                            <span style="font-size: 0.74rem; color: #64748b; font-weight: 500;">(http://localhost:8989)</span>
+                            <span id="openlineUrlLabel" style="font-size: 0.74rem; color: #64748b; font-weight: 500;">(http://localhost:8989)</span>
                         </div>
                         <div style="font-size: 0.78rem; font-weight: 600; color: #3b82f6; display: flex; align-items: center; gap: 0.4rem;">
                             <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#3b82f6;"></span>

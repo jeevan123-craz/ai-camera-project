@@ -25,13 +25,6 @@ class WhatsAppBot extends EventEmitter {
 
         this.client = new Client({
             authStrategy: new LocalAuth(),
-            // ── Fix "Couldn't connect" after scanning ──────────────────────────
-            // Fetches the correct WhatsApp Web version from a maintained cache
-            // instead of letting the library auto-detect (which often gets it wrong).
-            webVersionCache: {
-                type: 'remote',
-                remotePath: 'https://raw.githubusercontent.com/niccolosottile/niccolosottile.github.io/refs/heads/main/niccolosottile/niccolosottile.json',
-            },
             // whatsapp-web.js's own default User-Agent is hardcoded to "Chrome/101" (a ~4-year-old
             // version) — WhatsApp's anti-automation checks reset connections claiming to be that
             // stale, so we override it with a current, realistic desktop Chrome UA.
@@ -85,10 +78,17 @@ class WhatsAppBot extends EventEmitter {
             this.emit('ready');
         });
 
-        this.client.on('disconnected', () => {
+        this.client.on('disconnected', async (reason) => {
             this.qrCode = null;
             this.isReady = false;
-            console.log('❌ WhatsApp Client disconnected!');
+            console.log(`❌ WhatsApp Client disconnected! Reason: ${reason}`);
+            try { await this.client.destroy(); } catch (_) {}
+            if (reason === 'LOGOUT') {
+                const authPath = require('path').join(__dirname, '.wwebjs_auth');
+                setTimeout(() => {
+                    try { require('fs').rmSync(authPath, { recursive: true, force: true }); } catch (_) {}
+                }, 1500);
+            }
             this.scheduleRetry();
         });
 

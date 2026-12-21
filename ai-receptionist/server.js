@@ -36,14 +36,17 @@ if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) {
     console.log('📞 Twilio Client Initialized');
 }
 
-// WhatsApp is disabled as requested by the user
-const whatsapp = {
-    isReady: false,
-    qrCode: null,
-    on: () => {},
-    sendDirectMessage: async () => false,
-    start: () => { console.log('📱 WhatsApp integration disabled.'); }
-};
+// WhatsApp Web integration (disabled automatically on Render or when DISABLE_WHATSAPP=true)
+const whatsappDisabled = process.env.DISABLE_WHATSAPP === 'true' || process.env.RENDER === 'true';
+const whatsapp = whatsappDisabled
+    ? {
+        isReady: false,
+        qrCode: null,
+        on: () => {},
+        sendDirectMessage: async () => false,
+        start: () => { console.log('📱 WhatsApp integration disabled.'); }
+    }
+    : require('./whatsapp');
 
 const app = express();
 const server = http.createServer(app);
@@ -1314,9 +1317,9 @@ setInterval(async () => {
 app.get('/health', (_req, res) => res.json({
     status: 'ok',
     services: {
-        calendar: fs.existsSync(googleAuth.TOKEN_PATH) && fs.existsSync(path.join(__dirname, 'credentials.json')) ? 'configured' : 'needs_auth',
+        calendar: (fs.existsSync(googleAuth.TOKEN_PATH) || Boolean(process.env.GOOGLE_TOKEN_JSON)) && googleAuth.hasCredentials() ? 'configured' : 'needs_auth',
         gemini: process.env.GEMINI_API_KEY ? 'configured' : 'missing_key',
-        email: fs.existsSync(googleAuth.TOKEN_PATH) ? 'configured' : 'needs_auth',
+        email: (fs.existsSync(googleAuth.TOKEN_PATH) || Boolean(process.env.GOOGLE_TOKEN_JSON)) ? 'configured' : 'needs_auth',
         phone: twilioClient ? 'twilio_configured' : 'openline_or_browser',
     },
     at: new Date().toISOString(),
