@@ -34,6 +34,23 @@ db.exec(`
         sent_at TEXT NOT NULL,
         PRIMARY KEY(event_id, kind)
     );
+    CREATE TABLE IF NOT EXISTS voice_recordings (
+        id TEXT PRIMARY KEY,
+        call_id TEXT UNIQUE,
+        direction TEXT NOT NULL DEFAULT 'outgoing',
+        patient_name TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        doctor_name TEXT,
+        time_label TEXT,
+        reason TEXT,
+        provider TEXT,
+        status TEXT NOT NULL DEFAULT 'Recording',
+        duration_sec REAL NOT NULL DEFAULT 0,
+        audio_bytes INTEGER NOT NULL DEFAULT 0,
+        transcript TEXT,
+        timestamp TEXT NOT NULL,
+        audio_blob BLOB
+    );
 `);
 
 // Migrate existing databases created before next_retry_at existed.
@@ -122,6 +139,167 @@ function claimNotification(eventId, kind) {
         .run(eventId, kind, new Date().toISOString()).changes) === 1;
 }
 
+function mapRecordingRow(row) {
+    if (!row) return null;
+    let transcript = [];
+    if (row.transcript) {
+        try {
+            const parsed = JSON.parse(row.transcript);
+            if (Array.isArray(parsed)) transcript = parsed;
+        } catch (_) {}
+    }
+    const audioBytes = Number(row.audio_bytes || 0);
+    return {
+        id: row.id,
+        callId: row.call_id || null,
+        direction: row.direction || 'outgoing',
+        patientName: row.patient_name || 'Caller',
+        phone: row.phone || 'Unknown',
+        doctorName: row.doctor_name || '',
+        time: row.time_label || '',
+        reason: row.reason || '',
+        provider: row.provider || 'Cellular SIM · Gemini Live',
+        status: row.status || 'Completed',
+        durationSec: Number(row.duration_sec || 0),
+        audioBytes,
+        audioUrl: audioBytes > 44 ? `/api/recordings/${encodeURIComponent(row.id)}/audio` : null,
+        transcript,
+        timestamp: row.timestamp,
+    };
+}
+
+function upsertRecording(rec) {
+    const id = rec.id;
+    if (!id) throw new Error('Recording requires an id.');
+    const transcriptJson = rec.transcript !== undefined
+        ? (typeof rec.transcript === 'string' ? rec.transcript : JSON.stringify(rec.transcript))
+        : null;
+    db.prepare(`
+        INSERT INTO voice_recordings (
+            id, call_id, direction, patient_name, phone, doctor_name, time_label,
+            reason, provider, status, duration_sec, audio_bytes, transcript, timestamp
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            call_id = COALESCE(excluded.call_id, voice_recordings.call_id),
+            direction = COALESCE(excluded.direction, voice_recordings.direction),
+            patient_name = COALESCE(excluded.patient_name, voice_recordings.patient_name),
+            phone = COALESCE(excluded.phone, voice_recordings.phone),
+            doctor_name = COALESCE(excluded.doctor_name, voice_recordings.doctor_name),
+            time_label = COALESCE(excluded.time_label, voice_recordings.time_label),
+            reason = COALESCE(excluded.reason, voice_recordings.reason),
+            provider = COALESCE(excluded.provider, voice_recordings.provider),
+            status = excluded.status,
+            duration_sec = CASE WHEN excluded.duration_sec > 0 THEN excluded.duration_sec ELSE voice_recordings.duration_sec END,
+            transcript = COALESCE(excluded.transcript, voice_recordings.transcript)
+    `).run(
+        id,
+        rec.callId || null,
+        rec.direction || 'outgoing',
+        rec.patientName || 'Caller',
+        rec.phone || 'Unknown',
+        rec.doctorName || null,
+        rec.time || null,
+        rec.reason || null,
+        rec.provider || 'Cellular SIM · Gemini Live',
+        rec.status || 'Recording',
+        Number(rec.durationSec || 0),
+        Number(rec.audioBytes || 0),
+        transcriptJson,
+        rec.timestamp || new Date().toISOString()
+    );
+    // Retain the 50 newest recordings so SQLite stays compact on cloud containers
+    db.prepare(`
+        DELETE FROM voice_recordings
+        WHERE id NOT IN (SELECT id FROM voice_recordings ORDER BY timestamp DESC LIMIT 50)
+    `).run();
+    return getRecordingById(id);
+}
+
+function saveRecordingAudio(id, wavBuffer, { durationSec = 0, status = 'Completed', transcript } = {}) {
+    const buf = wavBuffer && wavBuffer.length > 44 ? Buffer.from(wavBuffer) : null;
+    const bytes = buf ? buf.length : 0;
+    const transcriptJson = transcript !== undefined ? JSON.stringify(transcript) : null;
+    db.prepare(`
+        UPDATE voice_recordings
+        SET audio_blob = ?, audio_bytes = ?, duration_sec = ?, status = ?,
+            transcript = COALESCE(?, transcript)
+        WHERE id = ?
+    `).run(buf, bytes, Number(durationSec || 0), status, transcriptJson, id);
+    return getRecordingById(id);
+}
+
+function updateRecordingTranscript(callIdOrId, transcript) {
+    const transcriptJson = JSON.stringify(Array.isArray(transcript) ? transcript : []);
+    db.prepare(`
+        UPDATE voice_recordings
+        SET transcript = ?
+        WHERE call_id = ? OR id = ?
+    `).run(transcriptJson, callIdOrId, callIdOrId);
+}
+
+function getRecordingById(id) {
+    const row = db.prepare(`
+        SELECT id, call_id, direction, patient_name, phone, doctor_name, time_label,
+               reason, provider, status, duration_sec, audio_bytes, transcript, timestamp
+        FROM voice_recordings WHERE id = ?
+    `).get(id);
+    return mapRecordingRow(row);
+}
+
+function getRecordingByCallId(callId) {
+    if (!callId) return null;
+    const row = db.prepare(`
+        SELECT id, call_id, direction, patient_name, phone, doctor_name, time_label,
+               reason, provider, status, duration_sec, audio_bytes, transcript, timestamp
+        FROM voice_recordings WHERE call_id = ?
+    `).get(callId);
+    return mapRecordingRow(row);
+}
+
+function getRecordings(limit = 50) {
+    const rows = db.prepare(`
+        SELECT id, call_id, direction, patient_name, phone, doctor_name, time_label,
+               reason, provider, status, duration_sec, audio_bytes, transcript, timestamp
+        FROM voice_recordings ORDER BY timestamp DESC LIMIT ?
+    `).all(limit);
+    return rows.map(mapRecordingRow);
+}
+
+function getRecordingAudio(id) {
+    const row = db.prepare(`
+        SELECT id, audio_blob, audio_bytes FROM voice_recordings WHERE id = ?
+    `).get(id);
+    if (!row || !row.audio_blob) return null;
+    return {
+        id: row.id,
+        audioBlob: Buffer.from(row.audio_blob),
+        audioBytes: Number(row.audio_bytes || row.audio_blob.length),
+    };
+}
+
+function deleteRecording(id) {
+    return Number(db.prepare('DELETE FROM voice_recordings WHERE id = ?').run(id).changes) > 0;
+}
+
 function close() { db.close(); }
 
-module.exports = { upsertPrescription, findPrescription, addLog, getLogs, enqueue, pendingJobs, completeJob, failJob, claimNotification, close };
+module.exports = {
+    upsertPrescription,
+    findPrescription,
+    addLog,
+    getLogs,
+    enqueue,
+    pendingJobs,
+    completeJob,
+    failJob,
+    claimNotification,
+    upsertRecording,
+    saveRecordingAudio,
+    updateRecordingTranscript,
+    getRecordingById,
+    getRecordingByCallId,
+    getRecordings,
+    getRecordingAudio,
+    deleteRecording,
+    close,
+};

@@ -229,10 +229,9 @@ function initWebSocket() {
             allLogs = logs;
             renderLogs();
 
-            // Update SIM Voice Calls count
-            const callLogs = logs.filter(l => l.source === 'OpenLine' || l.source === 'Phone' || l.source === 'Twilio');
+            // Update SIM Voice Calls count (use real recordings count, fallback to unique call logs)
             const cc = document.getElementById('calls-count');
-            if (cc) animateCount(cc, callLogs.length || recordings.length || 0);
+            if (cc) animateCount(cc, recordings.length || 0);
 
             const lc = document.getElementById('logsCountBadge');
             if (lc) lc.textContent = logs.length;
@@ -263,54 +262,113 @@ function initWebSocket() {
 }
 
 // ════════════════════════════════════════════════
-// Voice Call Recordings Rendering
+// Voice Call Recordings Rendering (Real Dual-Channel SIM Audio + Transcript)
 // ════════════════════════════════════════════════
+function formatRecordingPhone(phone) {
+    const raw = String(phone || '').trim();
+    if (!raw || raw === 'Unknown') return 'Unknown';
+    if (raw.startsWith('+')) return raw;
+    if (/^\d{10}$/.test(raw)) return `+91 ${raw}`;
+    return raw;
+}
+
+function formatRecordingDuration(sec) {
+    const total = Math.round(Number(sec || 0));
+    if (!total || total <= 0) return '';
+    const mins = Math.floor(total / 60);
+    const rem = total % 60;
+    return mins > 0 ? `${mins}m ${rem}s` : `${rem}s`;
+}
+
 function updateRecordings(recordings = []) {
     const tbody = document.getElementById('recordings-body');
     const badge = document.getElementById('recordingsCountBadge');
+    const cc = document.getElementById('calls-count');
     if (badge) badge.textContent = `${recordings.length} Call${recordings.length === 1 ? '' : 's'}`;
+    if (cc) animateCount(cc, recordings.length);
     if (!tbody) return;
 
     if (!recordings || !recordings.length) {
-        tbody.innerHTML = `<tr><td colspan="6" class="loading-state">No call recordings yet. Automated confirmation calls placed to patients will appear here!</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="loading-state">No real SIM call recordings yet. Incoming or outbound calls handled by your connected phone will automatically record and appear here with audio playback &amp; transcript.</td></tr>`;
         return;
     }
 
-    tbody.innerHTML = recordings.map(r => `
+    tbody.innerHTML = recordings.map(r => {
+        const isIncoming = r.direction === 'incoming';
+        const isLive = /Recording|Ringing|Dialing|In Call/i.test(r.status || '');
+        const isError = /Fail|Error|Reject|Missed/i.test(r.status || '');
+        const dirBadge = isIncoming ? '📥 Incoming · Gemini Live' : '📤 Outbound · Gemini Live';
+        const tagBg = isIncoming ? '#eff6ff' : '#fdf2f8';
+        const tagColor = isIncoming ? '#1d4ed8' : '#be185d';
+        const tagBorder = isIncoming ? '#bfdbfe' : '#fbcfe8';
+
+        const statusBg = isLive ? '#fef3c7' : (isError ? '#ffe4e6' : '#dcfce7');
+        const statusColor = isLive ? '#b45309' : (isError ? '#e11d48' : '#15803d');
+        const durLabel = formatRecordingDuration(r.durationSec);
+        const statusText = durLabel && !isLive ? `${r.status || 'Completed'} · ${durLabel}` : (r.status || 'Completed');
+
+        const transcriptLines = Array.isArray(r.transcript) ? r.transcript.filter(l => l && l.text) : [];
+        const transcriptHtml = transcriptLines.length > 0 ? `
+            <details style="margin-top:6px; font-size:0.76rem; color:#475569;">
+                <summary style="cursor:pointer; color:#db2777; font-weight:600;">📝 View Transcript (${transcriptLines.length} turn${transcriptLines.length === 1 ? '' : 's'})</summary>
+                <div style="margin-top:6px; padding:8px 10px; background:#fff5f9; border:1px solid #fbcfe8; border-radius:8px; max-height:160px; overflow-y:auto; display:flex; flex-direction:column; gap:4px;">
+                    ${transcriptLines.map(line => `
+                        <div>
+                            <strong style="color:${line.speaker === 'caller' ? '#be185d' : '#047857'};">${line.speaker === 'caller' ? 'Caller' : 'MedGuard AI'}:</strong>
+                            <span>${esc(line.text)}</span>
+                        </div>
+                    `).join('')}
+                </div>
+            </details>
+        ` : '';
+
+        let audioCell = '';
+        if (isLive) {
+            audioCell = `<span style="display:inline-flex; align-items:center; gap:6px; color:#b45309; font-size:0.8rem; font-weight:600;">🔴 Recording live audio…</span>`;
+        } else if (r.audioUrl) {
+            const dlUrl = `${r.audioUrl}${r.audioUrl.includes('?') ? '&' : '?'}download=1`;
+            audioCell = `
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <audio controls preload="metadata" style="height:32px; width:220px; outline:none; border-radius:16px;">
+                        <source src="${esc(r.audioUrl)}" type="audio/wav">
+                        Your browser does not support audio playback.
+                    </audio>
+                    <a href="${esc(dlUrl)}" download style="color:#ec4899; text-decoration:none; font-size:1.1rem;" title="Download WAV recording">⬇️</a>
+                </div>
+                <span class="print-only-inline" style="color:#166534; font-weight:600;">Archived WAV${durLabel ? ' (' + durLabel + ')' : ''}</span>
+            `;
+        } else {
+            audioCell = `<span style="color:#94a3b8; font-size:0.8rem;">No audio captured</span>`;
+        }
+
+        return `
         <tr>
             <td style="font-weight:600; color:#1e293b;">
-                <span style="font-size:1.1rem; margin-right:4px;">👤</span>${esc(r.patientName || 'Patient')}
+                <span style="font-size:1.05rem; margin-right:4px;">${isIncoming ? '📞' : '👤'}</span>${esc(r.patientName || 'Caller')}
+                ${r.reason ? `<div style="font-size:0.72rem; color:#64748b; font-weight:400; margin-top:2px;">${esc(r.reason)}</div>` : ''}
             </td>
             <td style="color:#ec4899; font-weight:600; font-family:monospace;">
-                +91 ${esc(r.phone || 'N/A')}
+                ${esc(formatRecordingPhone(r.phone))}
             </td>
             <td>
-                <span class="recording-tag" style="background:#fdf2f8; color:#be185d; border:1px solid #fbcfe8; padding:3px 8px; border-radius:99px; font-size:0.75rem; font-weight:600;">
-                    📱 SIM · ElevenLabs
+                <span class="recording-tag" style="background:${tagBg}; color:${tagColor}; border:1px solid ${tagBorder}; padding:3px 8px; border-radius:99px; font-size:0.74rem; font-weight:600; white-space:nowrap;">
+                    ${dirBadge}
                 </span>
             </td>
-            <td style="font-size:0.8rem; color:#64748b;">
-                ${esc(r.time || new Date(r.timestamp).toLocaleTimeString())}
+            <td style="font-size:0.8rem; color:#64748b; white-space:nowrap;">
+                ${esc(r.time || new Date(r.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}
             </td>
             <td>
-                <span class="status-badge" style="background:${(r.status || '').includes('Fail') ? '#ffe4e6' : '#dcfce7'}; color:${(r.status || '').includes('Fail') ? '#e11d48' : '#15803d'}; border-radius:99px; padding:3px 8px; font-size:0.75rem; font-weight:600;">
-                    ${esc(r.status || 'Active')}
+                <span class="status-badge" style="background:${statusBg}; color:${statusColor}; border-radius:99px; padding:3px 8px; font-size:0.74rem; font-weight:600; white-space:nowrap;">
+                    ${esc(statusText)}
                 </span>
             </td>
             <td>
-                ${r.audioUrl ? `
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <audio controls preload="none" style="height:32px; width:220px; outline:none; border-radius:16px;">
-                            <source src="${r.audioUrl}" type="${r.audioUrl.endsWith('.wav') ? 'audio/wav' : 'audio/mpeg'}">
-                            Your browser does not support audio playback.
-                        </audio>
-                        <a href="${r.audioUrl}" download target="_blank" style="color:#ec4899; text-decoration:none; font-size:1.1rem;" title="Download recording">⬇️</a>
-                    </div>
-                    <span class="print-only-inline" style="color:#166534; font-weight:600;">Archived (${r.audioUrl.endsWith('.wav') ? 'WAV' : 'MP3'})</span>
-                ` : '<span style="color:#94a3b8; font-size:0.8rem;">No audio</span>'}
+                ${audioCell}
+                ${transcriptHtml}
             </td>
-        </tr>
-    `).join('');
+        </tr>`;
+    }).join('');
 }
 
 async function fetchRecordings() {
@@ -333,7 +391,8 @@ async function callPatient(patientName, defaultPhone = '') {
         patientName = prompt('Enter patient name:');
         if (!patientName) return;
     }
-    const phone = prompt(`Enter phone number to call ${patientName} via Nothing Phone 2a (JIO 4G SIM):`, defaultPhone || '9442922888');
+    const activeDeviceLabel = document.getElementById('cellularDetails')?.textContent?.trim() || 'Connected Cellular SIM';
+    const phone = prompt(`Enter phone number to call ${patientName} via ${activeDeviceLabel}:`, defaultPhone || '9442922888');
     if (!phone) return;
 
     try {

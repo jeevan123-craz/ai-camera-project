@@ -28,6 +28,7 @@ const gmail = require('./gmail');
 const cronJobs = require('./cronJobs');
 const twilio = require('twilio');
 const storage = require('./storage');
+const { DualTrackPcmRecorder, verifyOpenlineSignature } = require('./callAudio');
 
 // Setup Twilio Client
 let twilioClient = null;
@@ -53,7 +54,13 @@ const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
 
 app.use(express.urlencoded({ extended: false }));
-app.use(express.json());
+app.use(express.json({
+    verify: (req, _res, buf) => {
+        if (req.originalUrl && req.originalUrl.startsWith('/api/openline/webhook')) {
+            req.rawBody = buf.toString('utf8');
+        }
+    }
+}));
 app.use(cookieParser());
 app.set('trust proxy', 1);
 
@@ -252,47 +259,126 @@ app.get('/api/analytics', adminAuth, async (req, res) => {
 // Serve static files
 app.use(express.static(path.join(__dirname, 'public')));
 
-// ── Live Logs Array & Voice Recordings ──
+// ── Live Logs Array & Voice Recordings (Real SQLite-backed SIM Calls) ──
 const callLogs = storage.getLogs(100);
 const sessionPhones = {};
 const RECORDINGS_DIR = path.join(__dirname, 'public', 'recordings');
 if (!fs.existsSync(RECORDINGS_DIR)) fs.mkdirSync(RECORDINGS_DIR, { recursive: true });
 
-const voiceRecordings = [
-    {
-        id: 'rec-demo-confirmation',
-        patientName: 'Jeevan Kishore',
-        phone: '9442922888',
-        doctorName: 'Dr. K.I. Joseph',
-        time: 'Tomorrow, 10:00 AM',
-        reason: 'General Health Checkup',
-        timestamp: new Date().toISOString(),
-        audioUrl: '/recordings/rec-demo-confirmation.wav',
-        provider: 'Nothing Phone 2a (JIO 4G) + ElevenLabs Voice',
-        status: 'Completed'
+let voiceRecordings = storage.getRecordings(50);
+const activeRecorders = new Map(); // callId -> { id, finish, updateStatus }
+const loggedTranscriptCalls = new Set();
+
+function refreshRecordingsCache() {
+    voiceRecordings = storage.getRecordings(50);
+    return voiceRecordings;
+}
+
+function normalizePhoneTail(phone) {
+    const digits = String(phone || '').replace(/\D/g, '');
+    return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+function lookupPatientNameByPhone(phone) {
+    const tail = normalizePhoneTail(phone);
+    if (!tail) return null;
+    for (const apt of cachedAppointments) {
+        if (apt.phone && normalizePhoneTail(apt.phone) === tail && apt.patientName) {
+            return apt.patientName;
+        }
     }
-];
+    for (const row of cachedSheetRows) {
+        if (row.phone && normalizePhoneTail(row.phone) === tail && row.patient) {
+            return row.patient;
+        }
+    }
+    return null;
+}
 
-function recordCallAudio(callId, patientName, dialPhone, doctorName = 'MedGuard Team', reason = 'General Consultation') {
-    const recordingId = 'rec-' + Date.now();
-    const wavFilename = `${recordingId}.wav`;
-    const wavFilePath = path.join(RECORDINGS_DIR, wavFilename);
-    const audioUrl = `/recordings/${wavFilename}`;
+function formatCallTimeIst(date = new Date()) {
+    try {
+        return date.toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            day: '2-digit',
+            month: 'short',
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true,
+        });
+    } catch (_) {
+        return date.toISOString();
+    }
+}
 
-    const recRecord = {
+async function fetchAndAttachTranscript(callId, recordingId, attempt = 1) {
+    if (!callId) return;
+    const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+    try {
+        const resp = await fetch(`${openlineUrl}/v1/calls/${encodeURIComponent(callId)}/transcript`, {
+            headers: { 'Authorization': `Bearer ${openlineKey}` },
+            signal: AbortSignal.timeout(5000),
+        });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const lines = Array.isArray(data.transcript) ? data.transcript : [];
+        if (lines.length === 0) {
+            if (attempt < 2) {
+                setTimeout(() => void fetchAndAttachTranscript(callId, recordingId, attempt + 1), 3000).unref();
+            }
+            return;
+        }
+
+        storage.updateRecordingTranscript(callId, lines);
+        if (!loggedTranscriptCalls.has(callId)) {
+            loggedTranscriptCalls.add(callId);
+            if (loggedTranscriptCalls.size > 200) loggedTranscriptCalls.clear();
+            for (const line of lines.slice(0, 20)) {
+                if (!line?.text) continue;
+                const role = line.speaker === 'caller' ? 'user' : 'ai';
+                addLog('OpenLine', role, line.text, callId);
+            }
+        }
+        refreshRecordingsCache();
+        broadcastDashboardUpdate();
+    } catch (err) {
+        console.warn(`[CallRecorder] Transcript fetch skipped for ${callId}:`, err.message);
+    }
+}
+
+function recordCallAudio(callId, patientName, dialPhone, doctorName = 'MedGuard Team', reason = 'SIM Voice Call', options = {}) {
+    const direction = options.direction === 'incoming' ? 'incoming' : 'outgoing';
+    const initialStatus = options.initialStatus || 'In Call (Recording...)';
+    const deviceLabel = options.deviceLabel || null;
+    const provider = options.provider || (deviceLabel
+        ? `${deviceLabel} · Gemini Live`
+        : (direction === 'incoming' ? 'Incoming SIM · Gemini Live' : 'Outbound SIM · Gemini Live'));
+
+    // Deduplicate if already actively recording this callId
+    const existingActive = activeRecorders.get(callId);
+    if (existingActive) {
+        existingActive.updateStatus(initialStatus, patientName);
+        return storage.getRecordingById(existingActive.id);
+    }
+
+    const existingRow = storage.getRecordingByCallId(callId);
+    const recordingId = existingRow ? existingRow.id : ('rec-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6));
+    const wavFilePath = path.join(RECORDINGS_DIR, `${recordingId}.wav`);
+
+    const saved = storage.upsertRecording({
         id: recordingId,
         callId,
-        patientName,
-        phone: dialPhone,
+        direction,
+        patientName: patientName || (direction === 'incoming' ? 'Incoming Caller' : 'Patient'),
+        phone: dialPhone || 'Unknown',
         doctorName,
-        time: new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }),
+        time: existingRow?.time || formatCallTimeIst(new Date()),
         reason,
-        timestamp: new Date().toISOString(),
-        audioUrl,
-        provider: 'Nothing Phone 2a (JIO 4G Cellular) + Live AI Voice',
-        status: 'In Call (Listening & Talking...)'
-    };
-    voiceRecordings.unshift(recRecord);
+        provider,
+        status: initialStatus,
+        timestamp: existingRow?.timestamp || new Date().toISOString(),
+    });
+    refreshRecordingsCache();
     broadcastDashboardUpdate();
 
     const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
@@ -300,68 +386,91 @@ function recordCallAudio(callId, patientName, dialPhone, doctorName = 'MedGuard 
     const wsBase = openlineUrl.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
     const wsUrl = `${wsBase}/v1/calls/${encodeURIComponent(callId)}/media?mode=listen`;
 
+    const recorder = new DualTrackPcmRecorder();
+    let ws = null;
+    let isFinished = false;
+    let safetyTimer = null;
+
+    const finishRecording = (statusOverride = null) => {
+        if (isFinished) return;
+        isFinished = true;
+        if (safetyTimer) clearTimeout(safetyTimer);
+        activeRecorders.delete(callId);
+        try { ws?.close(); } catch (_) {}
+
+        const { wavBuffer, durationSec, pcmBytes } = recorder.buildWav();
+        const finalStatus = statusOverride
+            ? (pcmBytes === 0 && statusOverride === 'Completed' ? 'Missed / No Audio' : statusOverride)
+            : (pcmBytes > 0 ? 'Completed' : 'Missed / No Audio');
+
+        if (wavBuffer.length > 44) {
+            try { fs.writeFileSync(wavFilePath, wavBuffer); } catch (_) {}
+        }
+
+        storage.saveRecordingAudio(recordingId, wavBuffer, { durationSec, status: finalStatus });
+        refreshRecordingsCache();
+        console.log(`[CallRecorder] Saved call ${callId} (${pcmBytes} PCM bytes, ${durationSec}s, status=${finalStatus})`);
+        broadcastDashboardUpdate();
+
+        // Fetch Gemini Live conversation transcript once OpenLine finishes persisting it
+        setTimeout(() => void fetchAndAttachTranscript(callId, recordingId, 1), 1500).unref();
+    };
+
+    const updateStatus = (newStatus, updatedPatientName) => {
+        if (isFinished) return;
+        const current = storage.getRecordingById(recordingId);
+        if (!current) return;
+        storage.upsertRecording({
+            ...current,
+            patientName: (updatedPatientName && current.patientName === 'Incoming Caller') ? updatedPatientName : current.patientName,
+            status: newStatus,
+        });
+        refreshRecordingsCache();
+        broadcastDashboardUpdate();
+    };
+
+    activeRecorders.set(callId, { id: recordingId, finish: finishRecording, updateStatus });
+
+    // Safety cap (16 min) in case the remote gateway restarts without closing cleanly
+    safetyTimer = setTimeout(() => finishRecording(), 16 * 60 * 1000);
+    safetyTimer.unref();
+
     try {
-        const ws = new WebSocket(wsUrl, { headers: { 'x-api-key': openlineKey } });
-        const pcmChunks = [];
-        let isFinished = false;
+        ws = new WebSocket(wsUrl, { headers: { 'x-api-key': openlineKey } });
 
         ws.on('open', () => {
-            console.log(`[CallRecorder] Monitoring and recording live call ${callId}...`);
+            console.log(`[CallRecorder] Attached dual-channel listen monitor to ${direction} call ${callId}`);
         });
 
         ws.on('message', (data, isBinary) => {
             if (isBinary && Buffer.isBuffer(data) && data.length > 1) {
-                // Byte 0 is channel (0x01 = remote caller, 0x02 = agent); bytes 1..N is 16kHz PCM audio
-                pcmChunks.push(data.subarray(1));
+                // Byte 0 is channel (0x01 = remote caller, 0x02 = AI agent); bytes 1..N = 16 kHz PCM
+                recorder.pushFrame(data[0], data.subarray(1));
             } else if (!isBinary) {
                 try {
                     const ctrl = JSON.parse(data.toString());
-                    if (ctrl.type === 'stop') {
+                    if (ctrl.type === 'start') {
+                        updateStatus('In Call (Recording...)');
+                    } else if (ctrl.type === 'clear') {
+                        recorder.clearAgent();
+                    } else if (ctrl.type === 'stop') {
                         finishRecording();
                     }
-                } catch (e) {}
+                } catch (_) {}
             }
         });
 
-        const finishRecording = () => {
-            if (isFinished) return;
-            isFinished = true;
-            try { ws.close(); } catch (e) {}
-            const totalPcm = pcmChunks.length > 0 ? Buffer.concat(pcmChunks) : Buffer.alloc(0);
-
-            // Build standard 44-byte WAV header (16kHz 16-bit mono PCM)
-            const wavHeader = Buffer.alloc(44);
-            const dataLen = totalPcm.length;
-            wavHeader.write('RIFF', 0);
-            wavHeader.writeUInt32LE(36 + dataLen, 4);
-            wavHeader.write('WAVE', 8);
-            wavHeader.write('fmt ', 12);
-            wavHeader.writeUInt32LE(16, 16);
-            wavHeader.writeUInt16LE(1, 20); // PCM format
-            wavHeader.writeUInt16LE(1, 22); // mono
-            wavHeader.writeUInt32LE(16000, 24); // 16kHz
-            wavHeader.writeUInt32LE(32000, 28); // 32000 Bps
-            wavHeader.writeUInt16LE(2, 32);  // 2 bytes block align
-            wavHeader.writeUInt16LE(16, 34); // 16 bits
-            wavHeader.write('data', 36);
-            wavHeader.writeUInt32LE(dataLen, 40);
-
-            fs.writeFileSync(wavFilePath, Buffer.concat([wavHeader, totalPcm]));
-            recRecord.status = 'Completed';
-            console.log(`[CallRecorder] Saved call recording (${dataLen} bytes) to ${wavFilename}`);
-            broadcastDashboardUpdate();
-        };
-
-        ws.on('close', finishRecording);
+        ws.on('close', () => finishRecording());
         ws.on('error', (err) => {
             console.warn(`[CallRecorder] Monitor socket error on ${callId}:`, err.message);
             finishRecording();
         });
     } catch (err) {
         console.error('[CallRecorder] Failed to attach recorder:', err.message);
+        finishRecording('Recording Error');
     }
 
-    return recRecord;
+    return saved;
 }
 
 async function placeConfirmationCall(patientName, patientPhone, doctorName, timeIso, reason) {
@@ -905,6 +1014,89 @@ function getBaseUrl(req) {
     return process.env.APP_BASE_URL || `${req.protocol}://${req.headers.host}`;
 }
 
+// ── OpenLine Gateway Webhook (Real-time Incoming & Outbound Call Recording + Logs) ──
+app.post('/api/openline/webhook', (req, res) => {
+    const secret = process.env.OPENLINE_WEBHOOK_SECRET || process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+    const sig = req.header('x-openline-signature');
+    const ts = req.header('x-openline-timestamp');
+    if (sig && !verifyOpenlineSignature(req.rawBody || JSON.stringify(req.body || {}), ts, sig, secret)) {
+        console.warn('[OpenLine Webhook] Invalid HMAC signature rejected.');
+        return res.status(401).json({ error: 'Invalid webhook signature' });
+    }
+
+    const { event, device, call } = req.body || {};
+    if (!event || !call?.id) {
+        return res.status(400).json({ error: 'Missing event or call.id' });
+    }
+
+    const direction = call.direction === 'incoming' ? 'incoming' : 'outgoing';
+    const remoteNumber = call.remoteNumber || 'Unknown';
+    const existingRow = storage.getRecordingByCallId(call.id);
+    const matchedName = lookupPatientNameByPhone(remoteNumber);
+    const patientName = existingRow?.patientName && existingRow.patientName !== 'Incoming Caller'
+        ? existingRow.patientName
+        : (matchedName || (direction === 'incoming' ? 'Incoming Caller' : 'Outbound Caller'));
+
+    const modelName = device?.name || device?.health?.model || 'SIM Gateway';
+    const carrier = device?.health?.carrier ? ` (${device.health.carrier})` : '';
+    const deviceLabel = `${modelName}${carrier}`;
+
+    if (event === 'call.new' || event === 'call.ringing' || event === 'call.dialing') {
+        const initialStatus = event === 'call.ringing' ? 'Ringing (Auto-Answering...)' : 'Dialing...';
+        recordCallAudio(
+            call.id,
+            patientName,
+            remoteNumber,
+            'MedGuard AI Receptionist',
+            direction === 'incoming' ? 'Incoming SIM Call' : 'Outbound SIM Call',
+            { direction, initialStatus, deviceLabel }
+        );
+        if (event === 'call.ringing') {
+            addLog('OpenLine', 'system', `Incoming SIM call ringing from ${remoteNumber} (${patientName}) on ${deviceLabel}`, call.id);
+        }
+    } else if (event === 'call.active') {
+        recordCallAudio(
+            call.id,
+            patientName,
+            remoteNumber,
+            'MedGuard AI Receptionist',
+            direction === 'incoming' ? 'Incoming SIM Call' : 'Outbound SIM Call',
+            { direction, initialStatus: 'In Call (Recording...)', deviceLabel }
+        );
+        addLog('OpenLine', 'system', `SIM call active (${direction}) — ${patientName} (${remoteNumber}) connected to Gemini Live`, call.id);
+    } else if (event === 'call.disconnected' || event === 'call.rejected' || event === 'call.failed') {
+        const finalStatus = event === 'call.rejected'
+            ? 'Rejected'
+            : (event === 'call.failed' ? 'Failed' : 'Completed');
+        const active = activeRecorders.get(call.id);
+        if (active) {
+            // Give the media monitor WebSocket a brief grace window to receive its final frames + stop message
+            setTimeout(() => active.finish(finalStatus), 650).unref();
+        } else if (!existingRow) {
+            const recId = 'rec-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+            storage.upsertRecording({
+                id: recId,
+                callId: call.id,
+                direction,
+                patientName,
+                phone: remoteNumber,
+                doctorName: 'MedGuard AI Receptionist',
+                time: formatCallTimeIst(new Date()),
+                reason: direction === 'incoming' ? 'Incoming SIM Call' : 'Outbound SIM Call',
+                provider: `${deviceLabel} · Gemini Live`,
+                status: finalStatus === 'Completed' ? 'Missed / No Audio' : finalStatus,
+                timestamp: call.createdAt || new Date().toISOString(),
+            });
+            refreshRecordingsCache();
+            broadcastDashboardUpdate();
+            setTimeout(() => void fetchAndAttachTranscript(call.id, recId, 1), 1500).unref();
+        }
+        addLog('OpenLine', 'system', `SIM call ended (${finalStatus}) — ${patientName} (${remoteNumber})`, call.id);
+    }
+
+    return res.json({ ok: true, event, callId: call.id });
+});
+
 // ── OpenLine Gateway Status ───────────────────────────────────────────
 app.get('/api/openline/status', adminAuth, async (req, res) => {
     const openlineUrl = process.env.OPENLINE_URL || 'http://127.0.0.1:8989';
@@ -978,9 +1170,9 @@ Call Instructions:
             const callId = data.call?.id;
             if (callId) {
                 // Record the conversation for the Admin Portal
-                recordCallAudio(callId, patientName, dialPhone, 'Admin Outbound Call', 'Patient Followup & Inquiries');
+                recordCallAudio(callId, patientName, dialPhone, 'Admin Outbound Call', 'Patient Followup & Inquiries', { direction: 'outgoing', initialStatus: 'Dialing...' });
                 addLog('OpenLine', 'system', `Initiated live interactive Cellular SIM call to ${patientName} at ${dialPhone}`, callId);
-                return res.json({ success: true, callId, provider: 'Nothing Phone 2a (JIO 4G Cellular) + Live AI Voice' });
+                return res.json({ success: true, callId, provider: 'SIM Gateway · Gemini Live' });
             }
         } else {
             const errText = await openlineRes.text();
@@ -1129,9 +1321,55 @@ app.get('/api/appointments', adminAuth, async (req, res) => {
     }
 });
 
-// ── Voice Recordings Endpoint (for Admin Portal) ───────────────────────────
+// ── Voice Recordings Endpoints (Real SQLite-backed Audio & Metadata) ───────
 app.get('/api/recordings', adminAuth, (req, res) => {
-    res.json(voiceRecordings);
+    res.json(refreshRecordingsCache());
+});
+
+app.get('/api/recordings/:id/audio', adminAuth, (req, res) => {
+    const id = req.params.id;
+    let audioBuf = null;
+    const row = storage.getRecordingAudio(id);
+    if (row && row.audioBlob && row.audioBlob.length > 44) {
+        audioBuf = row.audioBlob;
+    } else {
+        const safeName = path.basename(id).replace(/[^a-zA-Z0-9._-]/g, '');
+        const diskPath = path.join(RECORDINGS_DIR, `${safeName}.wav`);
+        if (fs.existsSync(diskPath)) {
+            const diskBuf = fs.readFileSync(diskPath);
+            if (diskBuf.length > 44) audioBuf = diskBuf;
+        }
+    }
+
+    if (!audioBuf) {
+        return res.status(404).json({ error: 'Recording audio not found' });
+    }
+
+    const total = audioBuf.length;
+    const safeFilename = path.basename(id).replace(/[^a-zA-Z0-9._-]/g, '') + '.wav';
+    const disposition = req.query.download === '1' ? `attachment; filename="${safeFilename}"` : `inline; filename="${safeFilename}"`;
+    res.setHeader('Content-Type', 'audio/wav');
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Content-Disposition', disposition);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+
+    const range = req.headers.range;
+    if (range) {
+        const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+        if (!match) return res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
+        const start = match[1] ? parseInt(match[1], 10) : 0;
+        const end = match[2] ? Math.min(parseInt(match[2], 10), total - 1) : total - 1;
+        if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= total) {
+            return res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
+        }
+        res.status(206);
+        res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+        res.setHeader('Content-Length', end - start + 1);
+        return res.end(audioBuf.subarray(start, end + 1));
+    }
+
+    res.setHeader('Content-Length', total);
+    return res.end(audioBuf);
 });
 
 // ── Inbound / Live Phone Call Action Endpoint ──────────────────────────────
