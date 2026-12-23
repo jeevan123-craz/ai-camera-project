@@ -6,61 +6,15 @@
     <title>MedGuard Admin Dashboard</title>
     <link rel="stylesheet" href="admin.css">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        /* ── Live Logs (White & Pink) ── */
-        .logs-section { margin-top: 2rem; }
-        .logs-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; }
-        .logs-title { font-size:1.15rem; font-weight:700; color:#1e293b; }
-        .logs-badge { font-size:0.75rem; background:#fce7f3; border:1px solid #fbcfe8; color:#db2777; padding:0.2rem 0.65rem; border-radius:99px; font-weight:700; }
-        .log-filter-row { display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem; }
-        .log-filter-btn { padding:0.35rem 0.9rem; border-radius:99px; font-size:0.76rem; font-weight:600; cursor:pointer; border:1px solid rgba(244,114,182,0.35); background:#ffffff; color:#64748b; transition:all 0.2s; font-family:'Outfit',sans-serif; }
-        .log-filter-btn.active { background:#fce7f3; border-color:#ec4899; color:#db2777; font-weight:700; }
-        .log-filter-btn:hover:not(.active) { border-color:#ec4899; color:#db2777; }
-        .logs-box { background:#ffffff; border:1px solid rgba(244,114,182,0.25); border-radius:12px; padding:1rem; max-height:380px; overflow-y:auto; display:flex; flex-direction:column; gap:0.5rem; box-shadow:0 8px 24px rgba(236,72,153,0.06); }
-        .logs-box::-webkit-scrollbar { width:4px; }
-        .logs-box::-webkit-scrollbar-track { background:transparent; }
-        .logs-box::-webkit-scrollbar-thumb { background:rgba(244,114,182,0.3); border-radius:4px; }
-
-        /* Log Entry */
-        .log-entry { padding:0.75rem 1rem; border-radius:8px; border:1px solid #fce7f3; background:#fff5f9; font-size:0.83rem; line-height:1.5; animation:fadeIn 0.3s ease; }
-        .log-entry.user { border-left:3px solid #ec4899; }
-        .log-entry.ai { border-left:3px solid #10b981; }
-        .log-entry.system { border-left:3px solid #3b82f6; }
-        .log-meta { display:flex; gap:0.6rem; align-items:center; margin-bottom:0.3rem; flex-wrap:wrap; }
-        .log-source { font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.8px; padding:0.15rem 0.5rem; border-radius:4px; }
-        .log-source.user-src { background:#fce7f3; color:#db2777; }
-        .log-source.ai-src { background:rgba(16,185,129,0.15); color:#059669; }
-        .log-source.system-src { background:rgba(59,130,246,0.15); color:#2563eb; }
-        .log-time { font-size:0.72rem; color:#94a3b8; margin-left:auto; }
-        .log-text { color:#334155; }
-        .log-text strong { color:#0f172a; }
-
-        @keyframes fadeIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
-
-        /* WS Status dot */
-        .ws-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#ef4444; margin-right:6px; transition:background 0.3s; }
-        .ws-dot.online { background:#10b981; box-shadow:0 0 6px rgba(16,185,129,0.4); animation:wsPulse 2s ease-in-out infinite; }
-        @keyframes wsPulse { 0%,100%{opacity:1} 50%{opacity:.5} }
-        
-        .btn-rx { background:#dcfce7; color:#15803d; border:1px solid #bbf7d0; padding:0.3rem 0.8rem; border-radius:99px; font-size:0.75rem; font-weight:600; cursor:pointer; margin-left:0.5rem; transition:all 0.2s; }
-        .btn-rx:hover { background:#bbf7d0; color:#166534; }
-    </style>
 </head>
 <body>
-    <!-- Background Animated Aurora Orbs -->
-    <div class="admin-aurora" aria-hidden="true">
-        <span class="admin-aurora-blob blob-1"></span>
-        <span class="admin-aurora-blob blob-2"></span>
-        <span class="admin-aurora-blob blob-3"></span>
-    </div>
-
     <div class="dashboard-container">
         <!-- Sidebar -->
         <aside class="sidebar">
             <div class="logo-container">
                 <div class="logo-icon-box">
                     <span class="logo-pulse"></span>
-                    <span class="logo-icon">🤖</span>
+                    <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"></path><path d="M12 7v10M7 12h10"></path></svg>
                 </div>
                 <div>
                     <h2>MedGuard <span>AI</span></h2>
@@ -68,37 +22,24 @@
                 </div>
             </div>
 
-            <nav>
+            <nav aria-label="Primary navigation">
                 <a href="/" class="nav-item">
-                    <span class="icon">🎙️</span> Receptionist
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8"></path></svg>Receptionist
                 </a>
-                <a href="javascript:void(0)" class="nav-item active" id="tab-nav-dashboard" onclick="switchAdminTab('dashboard'); return false;">
-                    <span class="icon">📊</span> Dashboard
+                <a href="/admin.html" class="nav-item active" id="tab-nav-dashboard">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>Dashboard
                 </a>
-                <a href="javascript:void(0)" class="nav-item" id="tab-nav-openline" onclick="switchAdminTab('openline'); return false;">
-                    <span class="icon">📱</span> SIM Gateway
+                <a href="https://openline-cellular-gateway.onrender.com" class="nav-item" id="tab-nav-openline">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"></rect><path d="M11 18h2"></path></svg>SIM Gateway
                 </a>
                 <a href="/prescription.html" class="nav-item">
-                    <span class="icon">📋</span> Prescriptions
-                </a>
-                <a href="/video.html" class="nav-item">
-                    <span class="icon">🎬</span> Video Tour
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 8h4M8 21h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2Z"></path><path d="M9 13h6M9 17h4"></path></svg>Prescriptions
                 </a>
             </nav>
-
-            <div style="padding: 0 1.5rem; margin-top: 1.5rem; margin-bottom: 1rem;">
-                <button class="btn-primary" style="background: linear-gradient(135deg, #ec4899, #db2777); color: #fff; border: none; width: 100%; text-align: left; padding: 0.8rem 1.2rem; display: flex; align-items: center; gap: 0.8rem; border-radius: 10px; cursor: pointer; transition: all 0.2s; font-family: 'Outfit', sans-serif; font-weight: 600; box-shadow: 0 4px 15px rgba(236, 72, 153, 0.3);"
-                        onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 20px rgba(236,72,153,0.45)';"
-                        onmouseout="this.style.transform='none'; this.style.boxShadow='0 4px 15px rgba(236, 72, 153, 0.3)';"
-                        onclick="callPatient('Jeevan Kishore', '9442922888')">
-                    <span style="font-size: 1.2rem;">📞</span> Call Patient
-                </button>
-            </div>
 
             <div class="sidebar-status-group">
                 <div class="status-card">
                     <div class="status-card-head">
-                        <span class="status-card-icon">⚡</span>
                         <h4>Server Status</h4>
                     </div>
                     <div class="status-indicator">
@@ -107,9 +48,8 @@
                     </div>
                 </div>
 
-                <div class="status-card" id="cellular-gateway-card" onclick="switchAdminTab('openline')" style="cursor: pointer;" title="Click to view JK AutoLink SIM Gateway">
+                <div class="status-card" id="cellular-gateway-card" onclick="openSimGateway()" style="cursor: pointer;" title="Open OpenLine SIM Gateway">
                     <div class="status-card-head">
-                        <span class="status-card-icon">📱</span>
                         <h4>SIM Voice Gateway</h4>
                     </div>
                     <div class="status-indicator">
@@ -123,7 +63,6 @@
 
                 <div class="status-card" id="whatsapp-card" style="display: none;">
                     <div class="status-card-head">
-                        <span class="status-card-icon">💬</span>
                         <h4>WhatsApp Agent</h4>
                     </div>
                     <div id="whatsapp-status-content" style="font-size: 0.85rem; color: #94a3b8; text-align: center;">
@@ -133,7 +72,6 @@
 
                 <div class="status-card" id="google-auth-card">
                     <div class="status-card-head">
-                        <span class="status-card-icon">🔑</span>
                         <h4>Google Services</h4>
                     </div>
                     <div class="status-indicator" style="margin-top: 0.3rem;">
@@ -142,7 +80,7 @@
                     </div>
                     <div id="gauthDetail" style="font-size: 0.72rem; color: #64748b; margin-top: 0.3rem;"></div>
                     <button id="gauthBtn" onclick="startGoogleReauth()" class="reauth-btn">
-                        🔑 Re-authenticate
+                        Re-authenticate
                     </button>
                 </div>
             </div>
@@ -196,7 +134,7 @@
                         <span>Print Report</span>
                     </button>
                     <button class="refresh-btn" onclick="fetchAppointments()">
-                        🔄 <span>Refresh Data</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 5v4h4M4 13a8.1 8.1 0 0 0 15.5 2M20 19v-4h-4"></path></svg><span>Refresh Data</span>
                     </button>
                 </div>
             </header>
@@ -205,7 +143,7 @@
                 <div class="stat-card glow-card stat-indigo">
                     <div class="stat-head">
                         <h3>Total Bookings</h3>
-                        <span class="stat-icon">📊</span>
+                        <span class="stat-icon">01</span>
                     </div>
                     <div class="stat-value" id="total-bookings">0</div>
                     <span class="stat-sub">Lifetime appointments</span>
@@ -213,7 +151,7 @@
                 <div class="stat-card glow-card stat-emerald">
                     <div class="stat-head">
                         <h3>Today's Bookings</h3>
-                        <span class="stat-icon">📅</span>
+                        <span class="stat-icon">02</span>
                     </div>
                     <div class="stat-value" id="today-bookings">0</div>
                     <span class="stat-sub">Scheduled for today</span>
@@ -221,7 +159,7 @@
                 <div class="stat-card glow-card stat-amber">
                     <div class="stat-head">
                         <h3>Upcoming</h3>
-                        <span class="stat-icon">⏳</span>
+                        <span class="stat-icon">03</span>
                     </div>
                     <div class="stat-value" id="upcoming-bookings">0</div>
                     <span class="stat-sub">Future consultations</span>
@@ -229,7 +167,7 @@
                 <div class="stat-card glow-card stat-emerald">
                     <div class="stat-head">
                         <h3>SIM Voice Calls</h3>
-                        <span class="stat-icon">🎙️</span>
+                        <span class="stat-icon">04</span>
                     </div>
                     <div class="stat-value" id="calls-count">0</div>
                     <span class="stat-sub">Interactive AI calls</span>
@@ -239,7 +177,7 @@
             <!-- ══ ANALYTICS SECTION ══ -->
             <div class="analytics-section">
                 <div class="doctors-header">
-                    <div class="doctors-title">📈 Clinic Analytics &amp; Trends</div>
+                    <div class="doctors-title">Clinic Analytics</div>
                     <span class="doctors-badge" id="analyticsTotalBadge">—</span>
                 </div>
                 <div class="analytics-grid">
@@ -266,19 +204,10 @@
                 </div>
             </div>
 
-            <!-- ══ OUR DOCTORS SECTION ══ -->
-            <div class="doctors-section">
-                <div class="doctors-header">
-                    <div class="doctors-title">🩺 Our Specialists Roster</div>
-                    <span class="doctors-badge" id="doctorsCountBadge">0</span>
-                </div>
-                <div class="doctors-grid" id="doctorsGrid"></div>
-            </div>
-
             <!-- ══ APPOINTMENTS TABLE ══ -->
             <div class="table-section" style="margin-top: 2rem;">
                 <div class="doctors-header">
-                    <div class="doctors-title">📋 Scheduled Appointments</div>
+                    <div class="doctors-title">Scheduled Appointments</div>
                 </div>
                 <div class="table-container glow-card">
                     <table class="glass-table">
@@ -302,7 +231,7 @@
             <!-- ══ VOICE CALL RECORDINGS & AUDIO LOGS ══ -->
             <div class="recordings-section" style="margin-top: 2rem;">
                 <div class="doctors-header">
-                    <div class="doctors-title">🎙️ SIM Voice Recordings &amp; AI Phone Calls</div>
+                    <div class="doctors-title">Voice Recordings</div>
                     <span class="doctors-badge" id="recordingsCountBadge">0 Calls</span>
                 </div>
                 <div class="table-container glow-card">
@@ -319,7 +248,7 @@
                         </thead>
                         <tbody id="recordings-body">
                             <tr>
-                                <td colspan="6" class="loading-state">No real SIM call recordings yet. Incoming or outbound calls handled by your connected phone will automatically record and appear here with audio playback &amp; transcript.</td>
+                                <td colspan="6" class="loading-state">No call recordings are available yet.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -329,16 +258,16 @@
             <!-- ══ LIVE LOGS SECTION ══ -->
             <div class="logs-section">
                 <div class="logs-header">
-                    <div class="logs-title">📡 Live Activity Stream</div>
+                    <div class="logs-title">Activity</div>
                     <span class="logs-badge" id="logsCountBadge">0</span>
                 </div>
 
                 <div class="log-filter-row">
                     <button class="log-filter-btn active" data-filter="all" onclick="setLogFilter('all', this)">All Activity</button>
-                    <button class="log-filter-btn" data-filter="calls" onclick="setLogFilter('calls', this)">🎙️ SIM Calls</button>
-                    <button class="log-filter-btn" data-filter="user" onclick="setLogFilter('user', this)">👤 Patients</button>
-                    <button class="log-filter-btn" data-filter="ai" onclick="setLogFilter('ai', this)">🤖 AI Responses</button>
-                    <button class="log-filter-btn" data-filter="whatsapp" onclick="setLogFilter('whatsapp', this)">💬 WhatsApp</button>
+                    <button class="log-filter-btn" data-filter="calls" onclick="setLogFilter('calls', this)">Calls</button>
+                    <button class="log-filter-btn" data-filter="user" onclick="setLogFilter('user', this)">Patients</button>
+                    <button class="log-filter-btn" data-filter="ai" onclick="setLogFilter('ai', this)">AI Responses</button>
+                    <button class="log-filter-btn" data-filter="whatsapp" onclick="setLogFilter('whatsapp', this)">WhatsApp</button>
                 </div>
                 <div class="log-filter-row" style="align-items:center; gap:.5rem; flex-wrap:wrap; margin-top:.75rem;">
                     <input id="logSearch" class="form-control" type="search" placeholder="Search caller, text, or call ID" aria-label="Search call activity" style="max-width:280px;">
@@ -347,7 +276,7 @@
                 </div>
 
                 <div class="logs-box glow-card" id="logsBox">
-                    <div style="text-align:center; color:#4b5563; font-size:0.85rem; padding:2rem;">Waiting for activity…</div>
+                    <div class="activity-empty">Waiting for activity…</div>
                 </div>
             </div>
 
@@ -372,68 +301,6 @@
                 </div>
             </footer>
             </div> <!-- /#view-dashboard -->
-
-            <!-- ══ JK AUTOLINK / SIM GATEWAY VIEW ══ -->
-            <div id="view-openline" style="display: none;" class="gateway-container">
-                <div class="gateway-banner">
-                    <div>
-                        <div class="header-tag" style="background: rgba(59, 130, 246, 0.1); color: #2563eb; border-color: rgba(59, 130, 246, 0.2);">
-                            📡 Hardware SIM Telephony Bridge
-                        </div>
-                        <div class="gateway-banner-title">
-                            <span>📱</span> JK AutoLink Cellular Gateway
-                        </div>
-                        <p style="font-size: 0.88rem; color: #64748b; margin-top: 0.35rem;">
-                            Direct physical SIM cellular calling via Nothing Phone (2a) &bull; Google Gemini Live 3.8 AI Voice &bull; 16 kHz Full-Duplex PCM
-                        </p>
-                        <div class="gateway-chips">
-                            <span class="gateway-chip active" id="gw-device-chip">
-                                <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#10b981; box-shadow:0 0 6px #10b981;"></span>
-                                <strong id="gw-device-name">Nothing Phone (2a)</strong>
-                            </span>
-                            <span class="gateway-chip" id="gw-carrier-chip">
-                                📶 <span id="gw-carrier-name">JIO 4G</span>
-                            </span>
-                            <span class="gateway-chip" id="gw-battery-chip">
-                                🔋 <span id="gw-battery-pct">100%</span>
-                            </span>
-                            <span class="gateway-chip pink" id="gw-audio-chip">
-                                🎙️ <span id="gw-audio-status">16 kHz PCM · Live AI</span>
-                            </span>
-                            <span class="gateway-chip" style="border-color: rgba(59, 130, 246, 0.3); color: #2563eb;">
-                                ⚡ Port 8989
-                            </span>
-                        </div>
-                    </div>
-                    <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
-                        <button class="btn-primary" style="background: linear-gradient(135deg, #ec4899, #3b82f6); box-shadow: 0 4px 15px rgba(59, 130, 246, 0.3); font-size: 0.85rem; padding: 0.65rem 1.1rem; border: none; border-radius: 99px; color: white; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 0.4rem;" onclick="callPatient('Jeevan Kishore', '9442922888')">
-                            📞 Call Patient SIM
-                        </button>
-                        <button class="refresh-btn" style="border-color: rgba(59, 130, 246, 0.3); color: #2563eb;" onclick="reloadOpenlineIframe()">
-                            🔄 <span>Reload Console</span>
-                        </button>
-                        <a id="openlineExternalLink" href="http://localhost:8989" target="_blank" class="refresh-btn" style="border-color: rgba(236, 72, 153, 0.3); color: #db2777; text-decoration: none; display: inline-flex; align-items: center; gap: 0.3rem;">
-                            ↗️ <span>Full Screen</span>
-                        </a>
-                    </div>
-                </div>
-
-                <!-- Embedded Gateway Console Frame -->
-                <div class="gateway-frame-card">
-                    <div style="background: linear-gradient(135deg, #ffffff, #eff6ff); border-bottom: 1px solid rgba(59, 130, 246, 0.15); padding: 0.75rem 1.25rem; display: flex; justify-content: space-between; align-items: center;">
-                        <div style="display: flex; align-items: center; gap: 0.6rem; font-size: 0.84rem; font-weight: 700; color: #1e293b;">
-                            <span style="display:inline-block; width:9px; height:9px; border-radius:50%; background:#10b981; box-shadow: 0 0 8px #10b981;"></span>
-                            <span>JK AutoLink Web Control Console</span>
-                            <span id="openlineUrlLabel" style="font-size: 0.74rem; color: #64748b; font-weight: 500;">(http://localhost:8989)</span>
-                        </div>
-                        <div style="font-size: 0.78rem; font-weight: 600; color: #3b82f6; display: flex; align-items: center; gap: 0.4rem;">
-                            <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#3b82f6;"></span>
-                            Real-Time SIM Hardware Channel
-                        </div>
-                    </div>
-                    <iframe id="openlineIframe" src="http://localhost:8989" style="width: 100%; height: 820px; border: none; display: block;" title="JK AutoLink Console"></iframe>
-                </div>
-            </div>
 
         </main>
     </div>

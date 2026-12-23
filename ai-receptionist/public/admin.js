@@ -105,7 +105,7 @@ const DOCTORS = [
     { name: 'Dr. J. Venugopal', specialty: 'Pulmonologist', photo: 'https://kmchhospitals.com/wp-content/uploads/2025/07/Dr.Venugopal.png' },
 ];
 const DOCTOR_PHOTO_FALLBACK = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72"><rect width="72" height="72" rx="36" fill="#6366f1"/><text x="50%" y="58%" font-size="30" text-anchor="middle" fill="white" font-family="sans-serif">🩺</text></svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" fill="none"><rect width="72" height="72" rx="36" fill="#2a7dba"/><path d="M36 20v32M20 36h32" stroke="white" stroke-width="7" stroke-linecap="round"/></svg>`
 );
 
 function renderDoctors() {
@@ -166,7 +166,7 @@ async function fetchAppointments() {
                 <td>${esc(apt.reason)}</td>
                 <td>
                     <span class="status-badge">Confirmed</span>
-                    <button class="btn-rx" style="color: #db2777; border-color: rgba(219,39,119,0.3); background: rgba(219,39,119,0.1); margin-right: 0.5rem;" onclick="callPatient('${esc(apt.patientName)}', '${esc(apt.phone || '')}')">📞 Call</button>
+                    <button class="btn-rx" onclick="callPatient('${esc(apt.patientName)}', '${esc(apt.phone || '')}')">Call</button>
                     <button class="btn-rx" onclick="openRxModal('${esc(apt.patientName)}', '${esc(apt.time)}', '${esc(apt.email || '')}')">Write Rx</button>
                 </td>
             `;
@@ -219,7 +219,7 @@ function initWebSocket() {
                 const newestKey = logs[0].timestamp + logs[0].text;
                 if (lastSeenLogKey !== null && newestKey !== lastSeenLogKey) {
                     playAdminNotifySound();
-                    const src = `📨 New activity from ${logs[0].source || 'patient'}`;
+                    const src = `New activity from ${logs[0].source || 'patient'}`;
                     showToast(src, 'info');
                 }
                 lastSeenLogKey = newestKey;
@@ -243,7 +243,7 @@ function initWebSocket() {
                 if (waCard && waContent) {
                     waCard.style.display = 'block';
                     if (whatsappStatus.ready) {
-                        waContent.innerHTML = '<span style="color:#10b981;">✅ Connected & Ready</span>';
+                        waContent.innerHTML = '<span style="color:#117567;">Connected and ready</span>';
                     } else if (whatsappStatus.qr) {
                         waContent.innerHTML = `
                             <p style="margin-bottom:0.5rem; color:#fb923c;">Scan QR to connect:</p>
@@ -297,7 +297,7 @@ function updateRecordings(recordings = []) {
         const isIncoming = r.direction === 'incoming';
         const isLive = /Recording|Ringing|Dialing|In Call/i.test(r.status || '');
         const isError = /Fail|Error|Reject|Missed/i.test(r.status || '');
-        const dirBadge = isIncoming ? '📥 Incoming · Gemini Live' : '📤 Outbound · Gemini Live';
+        const dirBadge = isIncoming ? 'Incoming · Gemini Live' : 'Outbound · Gemini Live';
         const tagBg = isIncoming ? '#eff6ff' : '#fdf2f8';
         const tagColor = isIncoming ? '#1d4ed8' : '#be185d';
         const tagBorder = isIncoming ? '#bfdbfe' : '#fbcfe8';
@@ -310,7 +310,7 @@ function updateRecordings(recordings = []) {
         const transcriptLines = Array.isArray(r.transcript) ? r.transcript.filter(l => l && l.text) : [];
         const transcriptHtml = transcriptLines.length > 0 ? `
             <details style="margin-top:6px; font-size:0.76rem; color:#475569;">
-                <summary style="cursor:pointer; color:#db2777; font-weight:600;">📝 View Transcript (${transcriptLines.length} turn${transcriptLines.length === 1 ? '' : 's'})</summary>
+                <summary style="cursor:pointer; color:#176297; font-weight:600;">View transcript (${transcriptLines.length} turn${transcriptLines.length === 1 ? '' : 's'})</summary>
                 <div style="margin-top:6px; padding:8px 10px; background:#fff5f9; border:1px solid #fbcfe8; border-radius:8px; max-height:160px; overflow-y:auto; display:flex; flex-direction:column; gap:4px;">
                     ${transcriptLines.map(line => `
                         <div>
@@ -324,7 +324,7 @@ function updateRecordings(recordings = []) {
 
         let audioCell = '';
         if (isLive) {
-            audioCell = `<span style="display:inline-flex; align-items:center; gap:6px; color:#b45309; font-size:0.8rem; font-weight:600;">🔴 Recording live audio…</span>`;
+            audioCell = `<span style="display:inline-flex; align-items:center; gap:6px; color:#a15a12; font-size:0.8rem; font-weight:600;">Recording live audio</span>`;
         } else if (r.audioUrl) {
             const dlUrl = `${r.audioUrl}${r.audioUrl.includes('?') ? '&' : '?'}download=1`;
             audioCell = `
@@ -333,7 +333,7 @@ function updateRecordings(recordings = []) {
                         <source src="${esc(r.audioUrl)}" type="audio/wav">
                         Your browser does not support audio playback.
                     </audio>
-                    <a href="${esc(dlUrl)}" download style="color:#ec4899; text-decoration:none; font-size:1.1rem;" title="Download WAV recording">⬇️</a>
+                    <a href="${esc(dlUrl)}" download style="color:#176297; text-decoration:none; font-size:0.78rem; font-weight:700;" title="Download WAV recording">Download</a>
                 </div>
                 <span class="print-only-inline" style="color:#166534; font-weight:600;">Archived WAV${durLabel ? ' (' + durLabel + ')' : ''}</span>
             `;
@@ -344,7 +344,7 @@ function updateRecordings(recordings = []) {
         return `
         <tr>
             <td style="font-weight:600; color:#1e293b;">
-                <span style="font-size:1.05rem; margin-right:4px;">${isIncoming ? '📞' : '👤'}</span>${esc(r.patientName || 'Caller')}
+                ${esc(r.patientName || 'Caller')}
                 ${r.reason ? `<div style="font-size:0.72rem; color:#64748b; font-weight:400; margin-top:2px;">${esc(r.reason)}</div>` : ''}
             </td>
             <td style="color:#ec4899; font-weight:600; font-family:monospace;">
@@ -481,7 +481,7 @@ function renderLogs() {
     });
 
     if (!filtered.length) {
-        box.innerHTML = `<div style="text-align:center;color:#4b5563;font-size:0.85rem;padding:2rem;">${currentFilter === 'calls' ? '🎙️ No phone calls yet.' : 'No activity yet.'}</div>`;
+        box.innerHTML = `<div class="activity-empty">${currentFilter === 'calls' ? 'No calls yet.' : 'No activity yet.'}</div>`;
         return;
     }
 
@@ -501,14 +501,13 @@ function buildLogEntry(log) {
     // Source badge
     let srcClass = 'system-src';
     let srcLabel = log.source || 'System';
-    if (isCodeRed)                        { srcClass = 'code-red-src'; srcLabel = '🚨 EMERGENCY'; }
-    else if (isCall)                      { srcClass = 'system-src';  srcLabel = '🎙️ ' + log.source; }
-    else if (log.role === 'user')         { srcClass = 'user-src';    srcLabel = '👤 ' + (log.source || 'Patient'); }
-    else if (log.role === 'ai')           { srcClass = 'ai-src';      srcLabel = '🤖 AI'; }
-    else if (log.source === 'WhatsApp')   { srcClass = 'user-src';    srcLabel = '💬 WhatsApp'; }
+    if (isCodeRed)                        { srcClass = 'code-red-src'; srcLabel = 'Emergency'; }
+    else if (isCall)                      { srcClass = 'system-src';  srcLabel = log.source; }
+    else if (log.role === 'user')         { srcClass = 'user-src';    srcLabel = log.source || 'Patient'; }
+    else if (log.role === 'ai')           { srcClass = 'ai-src';      srcLabel = 'AI'; }
+    else if (log.source === 'WhatsApp')   { srcClass = 'user-src';    srcLabel = 'WhatsApp'; }
 
     // Role icon
-    const icon = log.role === 'emergency' ? '🚨' : isCall ? '🎙️' : log.role === 'user' ? '👤' : log.role === 'ai' ? '🤖' : '⚙️';
 
     // IP info
     const ipInfo = log.extra?.ip
@@ -525,7 +524,7 @@ function buildLogEntry(log) {
             <span class="log-source ${srcClass}">${srcLabel}</span>
             <span class="log-time">${time}</span>
         </div>
-        <div class="log-text">${icon} ${esc(log.text)}</div>
+        <div class="log-text">${esc(log.text)}</div>
         ${ipInfo}
     </div>`;
 }
@@ -609,11 +608,11 @@ async function submitPrescription(e) {
             const data = await res.json();
             playAdminNotifySound();
             if (patientEmail && data.emailed) {
-                showToast('✅ Prescription published and emailed to patient!', 'success');
+                showToast('Prescription published and emailed to the patient.', 'success');
             } else if (patientEmail && !data.emailed) {
-                showToast('⚠️ Prescription published, but the email could not be sent.', 'error');
+                showToast('Prescription published, but the email could not be sent.', 'error');
             } else {
-                showToast('✅ Prescription published successfully!', 'success');
+                showToast('Prescription published successfully.', 'success');
             }
             closeRxModal();
         } else {
@@ -687,7 +686,7 @@ async function startGoogleReauth() {
         if (s && s.healthy && s.authorizedAt !== before) {
             clearInterval(gauthPollTimer);
             gauthPollTimer = null;
-            showToast('✅ Google re-authenticated — services are live again!', 'success');
+            showToast('Google services are connected again.', 'success');
             fetchAppointments(); // calendar works again, refresh the dashboard
         } else if (Date.now() - startedAt > 3 * 60 * 1000) {
             clearInterval(gauthPollTimer); // give up after 3 minutes
@@ -810,30 +809,9 @@ async function fetchAnalytics() {
 }
 
 // ════════════════════════════════════════════════
-// Admin Tab Switching (Dashboard vs SIM Gateway)
+// SIM Gateway Direct Navigation (no embedded iframe)
 // ════════════════════════════════════════════════
-function switchAdminTab(tab) {
-    const dashView = document.getElementById('view-dashboard');
-    const openlineView = document.getElementById('view-openline');
-    const navDash = document.getElementById('tab-nav-dashboard');
-    const navOpenline = document.getElementById('tab-nav-openline');
-
-    if (tab === 'openline') {
-        if (dashView) dashView.style.display = 'none';
-        if (openlineView) openlineView.style.display = 'flex';
-        if (navDash) navDash.classList.remove('active');
-        if (navOpenline) navOpenline.classList.add('active');
-        // Refresh iframe and status on switch
-        updateCellularStatus();
-    } else {
-        if (openlineView) openlineView.style.display = 'none';
-        if (dashView) dashView.style.display = 'block';
-        if (navOpenline) navOpenline.classList.remove('active');
-        if (navDash) navDash.classList.add('active');
-    }
-}
-
-let currentOpenlineUrl = 'http://localhost:8989';
+let currentOpenlineUrl = 'https://openline-cellular-gateway.onrender.com';
 
 function applyOpenlineGatewayUrl(url) {
     if (!url) return;
@@ -841,22 +819,13 @@ function applyOpenlineGatewayUrl(url) {
     if (location.hostname === 'localhost' && normalized.startsWith('http://127.0.0.1:')) {
         normalized = normalized.replace('http://127.0.0.1:', 'http://localhost:');
     }
-    if (normalized === currentOpenlineUrl) return;
     currentOpenlineUrl = normalized;
-    const frame = document.getElementById('openlineIframe');
-    const extLink = document.getElementById('openlineExternalLink');
-    const label = document.getElementById('openlineUrlLabel');
-    if (frame && frame.src.replace(/\/+$/, '') !== normalized) frame.src = normalized;
-    if (extLink) extLink.href = normalized;
-    if (label) label.textContent = `(${normalized})`;
+    const navLink = document.getElementById('tab-nav-openline');
+    if (navLink) navLink.href = normalized;
 }
 
-function reloadOpenlineIframe() {
-    const frame = document.getElementById('openlineIframe');
-    if (frame) {
-        frame.src = currentOpenlineUrl;
-        showToast('Refreshing JK AutoLink Console...', 'info');
-    }
+function openSimGateway() {
+    window.location.href = currentOpenlineUrl;
 }
 
 // ════════════════════════════════════════════════
@@ -872,39 +841,25 @@ async function updateCellularStatus() {
         const details = document.getElementById('cellularDetails');
         const dot = document.getElementById('cellularDot');
 
-        // Gateway view elements
-        const gwDevice = document.getElementById('gw-device-name');
-        const gwCarrier = document.getElementById('gw-carrier-name');
-        const gwBattery = document.getElementById('gw-battery-pct');
-        const gwAudio = document.getElementById('gw-audio-status');
-
         if (data.online && data.device) {
             const h = data.device.health || {};
-            const devName = data.device.name || 'Nothing Phone (2a)';
-            const carrier = h.carrier || 'JIO 4G';
-            const battery = h.battery !== undefined ? h.battery + '%' : '100%';
-            const audioState = h.audio === 'running' ? '16 kHz PCM · Live AI' : (h.audio || 'Active');
+            const devName = data.device.name || 'Cellular Phone';
+            const carrier = h.carrier || 'Cellular';
+            const battery = h.battery !== undefined ? h.battery + '%' : '';
 
             if (label) label.textContent = 'SIM Online (Active)';
-            if (details) details.textContent = `${devName} · ${carrier} · ${battery}`;
+            if (details) details.textContent = [devName, carrier, battery].filter(Boolean).join(' · ');
             if (dot) {
                 dot.style.background = '#10b981';
                 dot.style.boxShadow = '0 0 10px #10b981';
             }
-
-            if (gwDevice) gwDevice.textContent = devName;
-            if (gwCarrier) gwCarrier.textContent = carrier;
-            if (gwBattery) gwBattery.textContent = battery + (h.charging ? ' ⚡' : '');
-            if (gwAudio) gwAudio.textContent = audioState;
         } else {
             if (label) label.textContent = 'SIM Gateway Standby';
-            if (details) details.textContent = 'Connecting to JK AutoLink...';
+            if (details) details.textContent = 'Click to open OpenLine Gateway';
             if (dot) {
                 dot.style.background = '#f59e0b';
                 dot.style.boxShadow = '0 0 10px #f59e0b';
             }
-            if (gwDevice) gwDevice.textContent = 'Hardware Standby';
-            if (gwAudio) gwAudio.textContent = 'Standby';
         }
     } catch (e) {
         // ignore
