@@ -18,6 +18,7 @@ const WebSocket = require('ws');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const crypto = require('crypto');
 const { EdgeTTS } = require('node-edge-tts');
 const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
@@ -52,7 +53,21 @@ const whatsapp = whatsappDisabled
 
 const app = express();
 const server = http.createServer(app);
-const wss = new WebSocket.Server({ server });
+const wss = new WebSocket.Server({ noServer: true });
+const audioWss = new WebSocket.Server({ noServer: true });
+
+function parseCookieHeader(cookieHeader) {
+    const out = {};
+    if (!cookieHeader) return out;
+    for (const part of String(cookieHeader).split(';')) {
+        const eq = part.indexOf('=');
+        if (eq === -1) continue;
+        const k = part.slice(0, eq).trim();
+        const v = part.slice(eq + 1).trim();
+        if (k) out[k] = decodeURIComponent(v);
+    }
+    return out;
+}
 
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json({
@@ -76,47 +91,50 @@ const chatLimiter = rateLimit({
 
 // ── Cookie Auth for Admin ──
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'medguard123';
-const AUTH_TOKEN = 'admin_secure_token_123'; // In prod, use JWT or proper sessions
+const AUTH_TOKEN = crypto.createHmac('sha256', ADMIN_PASSWORD).update('medguard-admin-session-v2').digest('hex');
 
 const adminAuth = (req, res, next) => {
     if (req.cookies && req.cookies.admin_token === AUTH_TOKEN) {
         next();
     } else {
-        // If it's an API request, return 401
         if (req.path.startsWith('/api/')) {
             return res.status(401).json({ error: 'Unauthorized' });
         }
-        // Otherwise redirect to login
         res.redirect('/login.html');
     }
 };
 
-// Protect admin.html specifically before serving static files
-app.get('/admin.html', adminAuth, (req, res, next) => {
+// Protect admin routes before serving static files
+app.get('/admin', adminAuth, (_req, res) => res.redirect('/admin.html'));
+app.get('/admin/', adminAuth, (_req, res) => res.redirect('/admin.html'));
+app.get('/admin.html', adminAuth, (_req, _res, next) => {
     next();
 });
 
 // Login Endpoint
 app.post('/api/login', (req, res) => {
-    const { username, password } = req.body;
-    if (username === 'admin' && password === ADMIN_PASSWORD) {
-        res.cookie('admin_token', AUTH_TOKEN, { 
-            httpOnly: true, 
-            maxAge: 24 * 60 * 60 * 1000 // 1 day 
+    const { username, password } = req.body || {};
+    const userOk = !username || String(username).trim().toLowerCase() === 'admin';
+    if (userOk && password === ADMIN_PASSWORD) {
+        const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+        res.cookie('admin_token', AUTH_TOKEN, {
+            httpOnly: true,
+            sameSite: 'lax',
+            secure: isHttps,
+            maxAge: 24 * 60 * 60 * 1000, // 1 day
         });
         return res.json({ success: true });
     }
     res.status(401).json({ error: 'Invalid username or password' });
 });
 
-app.post('/api/logout', (req, res) => {
+app.post('/api/logout', (_req, res) => {
     res.clearCookie('admin_token');
     res.json({ success: true });
 });
 
 // ── Google OAuth Re-authentication (from the admin page, no restart needed) ──
 const googleAuth = require('./googleAuth');
-const crypto = require('crypto');
 let pendingAuthState = null; // CSRF guard for the OAuth round-trip
 
 // Health check: does the current token still work? (Testing-mode refresh tokens
@@ -654,6 +672,79 @@ function broadcastDashboardUpdate() {
     });
 }
 
+// ── WebSocket Upgrade Router (Dashboard + Authenticated Manual Live Call Audio Bridge) ──
+server.on('upgrade', (req, socket, head) => {
+    const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    if (parsedUrl.pathname === '/ws/live-audio') {
+        const cookies = parseCookieHeader(req.headers.cookie);
+        if (cookies.admin_token !== AUTH_TOKEN) {
+            socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+            socket.destroy();
+            return;
+        }
+        audioWss.handleUpgrade(req, socket, head, (ws) => {
+            audioWss.emit('connection', ws, req, parsedUrl);
+        });
+        return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit('connection', ws, req);
+    });
+});
+
+audioWss.on('connection', (browserWs, _req, parsedUrl) => {
+    const callId = parsedUrl.searchParams.get('callId');
+    if (!callId) {
+        browserWs.close(4000, 'Missing callId');
+        return;
+    }
+    const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+    const wsBase = openlineUrl.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
+    const upstreamUrl = `${wsBase}/v1/calls/${encodeURIComponent(callId)}/media`;
+
+    const upstream = new WebSocket(upstreamUrl, { headers: { 'x-api-key': openlineKey } });
+    console.log(`[LiveAudioBridge] Admin manual mic connected to call ${callId}`);
+
+    upstream.on('open', () => {
+        if (browserWs.readyState === WebSocket.OPEN) {
+            browserWs.send(JSON.stringify({ type: 'bridge_ready', callId }));
+        }
+    });
+
+    upstream.on('message', (data, isBinary) => {
+        if (browserWs.readyState === WebSocket.OPEN) {
+            browserWs.send(data, { binary: isBinary });
+        }
+    });
+
+    upstream.on('close', (code, reason) => {
+        if (browserWs.readyState === WebSocket.OPEN) {
+            browserWs.send(JSON.stringify({ type: 'stop', callId, reason: String(reason || 'upstream_closed') }));
+            browserWs.close(1000, 'upstream_closed');
+        }
+    });
+
+    upstream.on('error', (err) => {
+        console.warn(`[LiveAudioBridge] Upstream error for ${callId}:`, err.message);
+        if (browserWs.readyState === WebSocket.OPEN) {
+            browserWs.send(JSON.stringify({ type: 'error', message: err.message }));
+            browserWs.close(1011, 'upstream_error');
+        }
+    });
+
+    browserWs.on('message', (data, isBinary) => {
+        if (upstream.readyState === WebSocket.OPEN) {
+            upstream.send(data, { binary: isBinary });
+        }
+    });
+
+    browserWs.on('close', () => {
+        try { upstream.close(); } catch (_) {}
+        console.log(`[LiveAudioBridge] Admin manual mic disconnected from call ${callId}`);
+    });
+});
+
 wss.on('connection', (ws) => {
     console.log('Dashboard client connected');
     const data = JSON.stringify({
@@ -1112,6 +1203,128 @@ app.post('/api/openline/webhook', (req, res) => {
     }
 
     return res.json({ ok: true, event, callId: call.id });
+});
+
+// ── Admin Phone Dialer & Live Call Controls (AI Agent ↔ Manual Mic) ──
+app.post('/api/openline/dial', adminAuth, async (req, res) => {
+    const { phone, patientName, mode } = req.body || {};
+    const rawPhone = String(phone || '').trim();
+    const cleaned = rawPhone.replace(/[^\d+*#]/g, '');
+    if (!cleaned || cleaned.replace(/\D/g, '').length < 3) {
+        return res.status(400).json({ error: 'Enter a valid phone number to dial.' });
+    }
+    const useManual = mode === 'manual';
+    const labelName = String(patientName || '').trim() || rawPhone;
+    const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+
+    try {
+        const resp = await fetch(`${openlineUrl}/v1/calls`, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${openlineKey}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ to: cleaned, agent: !useManual }),
+            signal: AbortSignal.timeout(10000),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            return res.status(resp.status).json({ error: data.error?.message || data.error || `OpenLine HTTP ${resp.status}` });
+        }
+        const callId = data.call?.id;
+        if (callId) {
+            recordCallAudio(
+                callId,
+                labelName,
+                cleaned,
+                useManual ? 'Manual Admin Call' : 'MedGuard AI Receptionist',
+                useManual ? 'Manual Mic Dialer Call' : 'AI Dialer Call',
+                {
+                    direction: 'outgoing',
+                    initialStatus: 'Dialing...',
+                    provider: useManual ? 'Manual Mic · SIM Gateway' : 'SIM Gateway · Gemini Live',
+                }
+            );
+            addLog('OpenLine', 'system', `Dialed ${labelName} (${cleaned}) in ${useManual ? 'Manual Speak' : 'AI Agent'} mode`, callId);
+        }
+        return res.json({ success: true, callId, call: data.call, mode: useManual ? 'manual' : 'ai' });
+    } catch (e) {
+        return res.status(502).json({ error: `OpenLine gateway unreachable: ${e.message}` });
+    }
+});
+
+app.get('/api/openline/calls/active', adminAuth, async (_req, res) => {
+    const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+    try {
+        const resp = await fetch(`${openlineUrl}/v1/calls?limit=6`, {
+            headers: { Authorization: `Bearer ${openlineKey}` },
+            signal: AbortSignal.timeout(5000),
+        });
+        if (!resp.ok) return res.json({ call: null, agent: null });
+        const data = await resp.json();
+        const liveStates = new Set(['queued', 'dialing', 'ringing', 'active', 'held']);
+        const liveCall = (data.calls || []).find(c => liveStates.has(c.state)) || null;
+        if (!liveCall) return res.json({ call: null, agent: null });
+
+        let agent = null;
+        try {
+            const agRes = await fetch(`${openlineUrl}/v1/calls/${encodeURIComponent(liveCall.id)}/agent`, {
+                headers: { Authorization: `Bearer ${openlineKey}` },
+                signal: AbortSignal.timeout(4000),
+            });
+            if (agRes.ok) agent = await agRes.json();
+        } catch (_) {}
+        return res.json({ call: liveCall, agent });
+    } catch (e) {
+        return res.json({ call: null, agent: null, error: e.message });
+    }
+});
+
+app.post('/api/openline/calls/:callId/mode', adminAuth, async (req, res) => {
+    const callId = req.params.callId;
+    const mode = req.body?.mode === 'manual' ? 'manual' : 'ai';
+    const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+    try {
+        const method = mode === 'manual' ? 'DELETE' : 'POST';
+        const resp = await fetch(`${openlineUrl}/v1/calls/${encodeURIComponent(callId)}/agent`, {
+            method,
+            headers: { Authorization: `Bearer ${openlineKey}` },
+            signal: AbortSignal.timeout(6000),
+        });
+        if (!resp.ok && resp.status !== 204) {
+            const data = await resp.json().catch(() => ({}));
+            return res.status(resp.status).json({ error: data.error?.message || `OpenLine HTTP ${resp.status}` });
+        }
+        addLog('Admin', 'system', `Switched live call ${callId} to ${mode === 'manual' ? 'Manual Speak (Mic)' : 'AI Agent (Gemini Live)'}`, callId);
+        return res.json({ ok: true, callId, mode });
+    } catch (e) {
+        return res.status(502).json({ error: `OpenLine error: ${e.message}` });
+    }
+});
+
+app.post('/api/openline/calls/:callId/:action', adminAuth, async (req, res) => {
+    const { callId, action } = req.params;
+    const allowed = new Set(['answer', 'hangup', 'hold', 'unhold', 'mute', 'unmute']);
+    if (!allowed.has(action)) return res.status(400).json({ error: 'Unsupported call action.' });
+    const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+    try {
+        const resp = await fetch(`${openlineUrl}/v1/calls/${encodeURIComponent(callId)}/${action}`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${openlineKey}` },
+            signal: AbortSignal.timeout(6000),
+        });
+        if (!resp.ok && resp.status !== 202 && resp.status !== 204) {
+            const data = await resp.json().catch(() => ({}));
+            return res.status(resp.status).json({ error: data.error?.message || `OpenLine HTTP ${resp.status}` });
+        }
+        return res.json({ ok: true, callId, action });
+    } catch (e) {
+        return res.status(502).json({ error: `OpenLine error: ${e.message}` });
+    }
 });
 
 // ── OpenLine AI Voice & Prompt Settings Proxy ─────────────────────────

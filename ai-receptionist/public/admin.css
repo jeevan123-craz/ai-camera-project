@@ -277,6 +277,29 @@ nav {
     color: #ffffff;
 }
 
+.logout-btn {
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid rgba(248, 113, 113, 0.35);
+    background: rgba(244, 63, 94, 0.12);
+    color: #fecdd3;
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.logout-btn:hover {
+    background: #e11d48;
+    color: #ffffff;
+}
+
 /* ── Main Content ── */
 .main-content {
     flex: 1;
@@ -780,6 +803,305 @@ nav {
     font-weight: 700;
 }
 
+/* Phone Dialer & Manual Speak Console */
+.dialer-grid {
+    display: grid;
+    grid-template-columns: minmax(300px, 410px) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.dialer-card {
+    padding: 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.mode-switch-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.8rem 0.9rem;
+    border-radius: 10px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+}
+
+.mode-switch-title {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.mode-switch-sub {
+    font-size: 0.74rem;
+    color: var(--muted);
+    margin-top: 2px;
+    line-height: 1.35;
+}
+
+.mode-toggle-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+}
+
+.mode-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--muted);
+}
+
+.mode-label.active-mode {
+    color: var(--primary-dark);
+}
+
+.dialer-inputs {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.dial-number-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.dial-number-input {
+    flex: 1;
+    height: 46px;
+    padding: 0 0.9rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    background: #ffffff;
+    color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    outline: none;
+}
+
+.dial-number-input:focus {
+    border-color: var(--primary);
+}
+
+.dial-bksp-btn {
+    width: 46px;
+    height: 46px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-subtle);
+    color: var(--ink-2);
+    font-size: 1.15rem;
+    cursor: pointer;
+}
+
+.dial-bksp-btn:hover {
+    background: #e2e8f0;
+}
+
+.keypad-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.key-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 54px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+    color: var(--ink);
+    font-family: inherit;
+    cursor: pointer;
+    transition: background-color 0.1s ease, border-color 0.1s ease, transform 0.08s ease;
+}
+
+.key-btn strong {
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.key-btn span {
+    font-size: 0.62rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+}
+
+.key-btn:hover {
+    background: #e0f2fe;
+    border-color: #7dd3fc;
+}
+
+.key-btn:active {
+    transform: scale(0.97);
+}
+
+.dialer-cta-row {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    gap: 0.55rem;
+}
+
+.btn-dial-call {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: 44px;
+    border-radius: 9px;
+    border: none;
+    background: var(--emerald);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.btn-dial-call:hover { background: #047857; }
+.btn-dial-call:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.btn-hangup {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 38px;
+    padding: 0.5rem 1.1rem;
+    border-radius: 8px;
+    border: none;
+    background: var(--rose);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.btn-hangup:hover { background: #be123c; }
+
+.dialer-side {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.live-call-card {
+    padding: 1.2rem;
+}
+
+.live-call-idle {
+    font-size: 0.84rem;
+    color: var(--muted);
+    line-height: 1.55;
+    padding: 0.5rem 0;
+}
+
+.live-call-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    margin-bottom: 0.9rem;
+}
+
+.live-call-number {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.live-call-timer {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--emerald);
+    font-variant-numeric: tabular-nums;
+}
+
+.audio-meters {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 0.9rem;
+}
+
+.meter-row {
+    display: grid;
+    grid-template-columns: 92px 1fr;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.meter-track {
+    height: 8px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    overflow: hidden;
+}
+
+.meter-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    transition: width 0.08s linear;
+}
+
+.meter-mic { background: var(--primary); }
+.meter-remote { background: var(--emerald); }
+
+.live-call-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+}
+
+.recent-numbers-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.recent-chip {
+    padding: 0.38rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-subtle);
+    color: var(--ink-2);
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.recent-chip:hover {
+    background: var(--primary-soft);
+    border-color: #7dd3fc;
+    color: var(--primary-dark);
+}
+
 /* AI Voice & Prompt Controls */
 .ai-controls-grid {
     display: grid;
@@ -1272,6 +1594,7 @@ nav {
     .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .analytics-grid { grid-template-columns: 1fr; }
     .ai-controls-grid { grid-template-columns: 1fr; }
+    .dialer-grid { grid-template-columns: 1fr; }
     .voice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .sidebar { width: 224px; }
     .main-content { padding: 1.25rem; }

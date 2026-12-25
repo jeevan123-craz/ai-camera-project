@@ -124,7 +124,27 @@ function switchSection(section) {
         else fetchAnalytics();
     } else if (section === 'ai-controls') {
         loadAgentSettings(false);
+    } else if (section === 'dialer') {
+        pollActiveCall();
     }
+}
+
+async function logoutAdmin() {
+    try { await fetch('/api/logout', { method: 'POST' }); } catch (_) {}
+    window.location.href = '/login.html';
+}
+
+function openDialerTab(patientName = '', phone = '') {
+    switchSection('dialer');
+    if (patientName) {
+        const n = document.getElementById('dialPatientName');
+        if (n) n.value = patientName;
+    }
+    if (phone) {
+        const p = document.getElementById('dialPhoneInput');
+        if (p) p.value = phone;
+    }
+    document.getElementById('dialPhoneInput')?.focus();
 }
 
 // ════════════════════════════════════════════════
@@ -249,6 +269,7 @@ function updateRecordings(recordings = [], force = false) {
     setCount('recordingsCountBadge', allRecordings.length);
     setCount('calls-count', allRecordings.length);
     renderRecordings(force);
+    renderRecentDialNumbers();
 }
 
 function renderRecordings(force = false) {
@@ -518,38 +539,375 @@ function buildLogEntry(log) {
 }
 
 // ════════════════════════════════════════════════
-// Outbound SIM Calling
+// Outbound SIM Calling -> Opens Dialer Pre-filled
 // ════════════════════════════════════════════════
-async function callPatient(patientName, defaultPhone = '') {
-    if (!patientName) {
-        patientName = prompt('Enter patient name:');
-        if (!patientName) return;
-    }
-    const activeDeviceLabel = document.getElementById('cellularDetails')?.textContent?.trim() || 'Connected SIM';
-    const phone = prompt(`Enter phone number to call ${patientName} via ${activeDeviceLabel}:`, defaultPhone || '9442922888');
-    if (!phone) return;
+function callPatient(patientName, defaultPhone = '') {
+    openDialerTab(patientName || '', defaultPhone || '');
+}
 
+// ════════════════════════════════════════════════
+// Phone Dialer & Live Manual Speak (Web Audio 16kHz PCM Bridge)
+// ════════════════════════════════════════════════
+let dialManualMode = false;
+let activeLiveCall = null;
+let liveCallTimerInterval = null;
+let manualAudioWs = null;
+let manualAudioCtx = null;
+let manualMicStream = null;
+let manualMicProcessor = null;
+let manualMicMuted = false;
+let nextPlayTime = 0;
+
+function dialKey(k) {
+    const inp = document.getElementById('dialPhoneInput');
+    if (!inp) return;
+    inp.value = (inp.value || '') + k;
+    inp.focus();
+}
+
+function dialBackspace() {
+    const inp = document.getElementById('dialPhoneInput');
+    if (!inp) return;
+    inp.value = (inp.value || '').slice(0, -1);
+    inp.focus();
+}
+
+function clearDialer() {
+    const inp = document.getElementById('dialPhoneInput');
+    const nameInp = document.getElementById('dialPatientName');
+    if (inp) inp.value = '';
+    if (nameInp) nameInp.value = '';
+    inp?.focus();
+}
+
+function renderRecentDialNumbers() {
+    const el = document.getElementById('recentNumbersList');
+    if (!el) return;
+    const seen = new Set();
+    const items = [];
+    for (const r of allRecordings) {
+        const p = String(r.phone || '').trim();
+        if (!p || p === 'Unknown' || seen.has(p)) continue;
+        seen.add(p);
+        items.push({ phone: p, name: r.patientName && r.patientName !== 'Incoming Caller' ? r.patientName : '' });
+        if (items.length >= 6) break;
+    }
+    if (!items.length) {
+        el.innerHTML = '<span class="cell-sub">Recent call numbers will appear here.</span>';
+        return;
+    }
+    el.innerHTML = items.map(it =>
+        `<button type="button" class="recent-chip" onclick="openDialerTab('${esc(it.name)}', '${esc(it.phone)}')">${esc(it.name ? `${it.name} (${it.phone})` : it.phone)}</button>`
+    ).join('');
+}
+
+function updateDialModeUi(isManual) {
+    dialManualMode = Boolean(isManual);
+    const toggle = document.getElementById('manualSpeakToggle');
+    const heading = document.getElementById('dialModeHeading');
+    const hint = document.getElementById('dialModeHint');
+    const aiLbl = document.getElementById('modeLabelAi');
+    const manLbl = document.getElementById('modeLabelManual');
+    const btnLbl = document.getElementById('dialCallBtnLabel');
+
+    if (toggle) toggle.checked = dialManualMode;
+    if (aiLbl) aiLbl.classList.toggle('active-mode', !dialManualMode);
+    if (manLbl) manLbl.classList.toggle('active-mode', dialManualMode);
+    if (heading) heading.textContent = dialManualMode ? 'Manual Speak Mode (Your Mic)' : 'AI Agent Mode (Gemini Live)';
+    if (hint) {
+        hint.textContent = dialManualMode
+            ? 'Your PC microphone and speakers connect directly to the live SIM call.'
+            : 'Gemini Live handles the call automatically. Flip switch ON to take over manually.';
+    }
+    if (btnLbl) btnLbl.textContent = dialManualMode ? 'Dial & Speak Manually' : 'Dial with AI Agent';
+}
+
+async function onManualSpeakToggle(checked) {
+    updateDialModeUi(checked);
+    // If a call is currently live, switch modes on the fly!
+    if (activeLiveCall && activeLiveCall.id) {
+        try {
+            const mode = checked ? 'manual' : 'ai';
+            const res = await fetch(`/api/openline/calls/${encodeURIComponent(activeLiveCall.id)}/mode`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Mode switch failed');
+            if (checked) {
+                await startManualAudioBridge(activeLiveCall.id);
+                showToast('Switched to Manual Speak — your mic is LIVE!', 'success');
+            } else {
+                stopManualAudioBridge();
+                showToast('Handed call back to Gemini Live AI.', 'info');
+            }
+        } catch (err) {
+            showToast(err.message || 'Could not switch call mode.', 'error');
+            updateDialModeUi(!checked);
+        }
+    }
+}
+
+async function startDialerCall() {
+    const phone = (document.getElementById('dialPhoneInput')?.value || '').trim();
+    const patientName = (document.getElementById('dialPatientName')?.value || '').trim();
+    if (!phone) {
+        showToast('Enter a phone number to dial.', 'error');
+        return;
+    }
+    const btn = document.getElementById('dialCallBtn');
+    if (btn) btn.disabled = true;
     try {
-        showToast(`Calling ${patientName}…`, 'info');
-        const res = await fetch('/api/call-patient', {
+        const res = await fetch('/api/openline/dial', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ patientName, phone })
+            body: JSON.stringify({ phone, patientName, mode: dialManualMode ? 'manual' : 'ai' }),
         });
-        if (res.status === 401) {
-            window.location.href = '/login.html';
-            return;
-        }
+        if (res.status === 401) { window.location.href = '/login.html'; return; }
         const data = await res.json();
-        if (data.success) {
-            showToast(`Call initiated to ${patientName}.`, 'success');
-        } else {
-            showToast(data.error || 'Failed to initiate call.', 'error');
+        if (!res.ok || !data.success) throw new Error(data.error || 'Dial failed');
+        showToast(`Dialing ${phone} (${dialManualMode ? 'Manual Mic' : 'AI Agent'})…`, 'success');
+        if (data.call) {
+            renderActiveCall(data.call, { status: dialManualMode ? 'off' : 'waiting' });
         }
+        if (dialManualMode && data.callId) {
+            await startManualAudioBridge(data.callId);
+        }
+        pollActiveCall();
     } catch (err) {
-        console.error('Call failed:', err);
-        showToast('Failed to connect to server.', 'error');
+        showToast(err.message || 'Failed to place call.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
     }
+}
+
+async function sendLiveCallAction(action) {
+    if (!activeLiveCall?.id) return;
+    try {
+        const res = await fetch(`/api/openline/calls/${encodeURIComponent(activeLiveCall.id)}/${action}`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Could not ${action}`);
+        if (action === 'hangup') {
+            stopManualAudioBridge();
+            showToast('Call ended.', 'info');
+            renderActiveCall(null, null);
+        } else if (action === 'answer') {
+            showToast('Call answered.', 'success');
+            if (dialManualMode) await startManualAudioBridge(activeLiveCall.id);
+        }
+        setTimeout(pollActiveCall, 800);
+    } catch (err) {
+        showToast(err.message || `Failed to ${action}.`, 'error');
+    }
+}
+
+function formatCallElapsed(startIso) {
+    const startMs = new Date(startIso || Date.now()).getTime();
+    const secs = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+    const m = String(Math.floor(secs / 60)).padStart(2, '0');
+    const s = String(secs % 60).padStart(2, '0');
+    return `${m}:${s}`;
+}
+
+function renderActiveCall(call, agent) {
+    activeLiveCall = call;
+    const idleEl = document.getElementById('liveCallIdle');
+    const activeEl = document.getElementById('liveCallActive');
+    const badge = document.getElementById('liveCallStateBadge');
+    const tabPill = document.getElementById('dialerTabPill');
+    const numEl = document.getElementById('liveCallNumber');
+    const dirEl = document.getElementById('liveCallDirection');
+    const timerEl = document.getElementById('liveCallTimer');
+    const ansBtn = document.getElementById('liveAnswerBtn');
+
+    if (liveCallTimerInterval) {
+        clearInterval(liveCallTimerInterval);
+        liveCallTimerInterval = null;
+    }
+
+    if (!call) {
+        if (idleEl) idleEl.style.display = 'block';
+        if (activeEl) activeEl.style.display = 'none';
+        if (badge) { badge.textContent = 'No Active Call'; badge.className = 'badge badge-incoming'; }
+        if (tabPill) tabPill.textContent = 'Idle';
+        stopManualAudioBridge();
+        return;
+    }
+
+    if (idleEl) idleEl.style.display = 'none';
+    if (activeEl) activeEl.style.display = 'block';
+    if (numEl) numEl.textContent = call.remoteNumber || 'Unknown';
+    const aiRunning = agent && (agent.status === 'live' || agent.status === 'connecting' || agent.requested);
+    if (dirEl) {
+        dirEl.textContent = `${call.direction === 'incoming' ? 'Incoming' : 'Outgoing'} · ${manualAudioWs ? 'Manual Mic Live' : (aiRunning ? 'Gemini Live AI' : 'Connected')}`;
+    }
+    if (badge) {
+        badge.textContent = String(call.state || 'active').toUpperCase();
+        badge.className = call.state === 'active' ? 'badge badge-success' : 'badge badge-live';
+    }
+    if (ansBtn) ansBtn.style.display = (call.state === 'ringing' && call.direction === 'incoming') ? 'inline-flex' : 'none';
+
+    const refTime = call.answeredAt || call.createdAt;
+    const tick = () => {
+        const t = formatCallElapsed(refTime);
+        if (timerEl) timerEl.textContent = t;
+        if (tabPill) tabPill.textContent = `LIVE ${t}`;
+    };
+    tick();
+    liveCallTimerInterval = setInterval(tick, 1000);
+}
+
+async function pollActiveCall() {
+    if (document.hidden && !activeLiveCall) return;
+    try {
+        const res = await fetch('/api/openline/calls/active');
+        if (!res.ok) return;
+        const data = await res.json();
+        renderActiveCall(data.call || null, data.agent || null);
+    } catch (_) {}
+}
+
+// Downsample Float32 browser mic audio to 16 kHz Int16 PCM
+function downsampleTo16kPcm(float32Buf, inputSampleRate) {
+    const targetRate = 16000;
+    const ratio = inputSampleRate / targetRate;
+    const outLen = Math.max(1, Math.floor(float32Buf.length / ratio));
+    const pcm = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+        const idx = Math.min(float32Buf.length - 1, Math.floor(i * ratio));
+        const s = Math.max(-1, Math.min(1, float32Buf[idx]));
+        pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    return pcm;
+}
+
+function setMeterWidth(id, rms) {
+    const el = document.getElementById(id);
+    if (el) el.style.width = `${Math.min(100, Math.round(rms * 350))}%`;
+}
+
+function toggleManualMicMute() {
+    manualMicMuted = !manualMicMuted;
+    const btn = document.getElementById('liveMuteBtn');
+    if (btn) btn.textContent = manualMicMuted ? 'Unmute Mic' : 'Mute Mic';
+    showToast(manualMicMuted ? 'Microphone muted.' : 'Microphone live.', 'info');
+}
+
+async function startManualAudioBridge(callId) {
+    stopManualAudioBridge();
+    try {
+        manualMicStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+        });
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        manualAudioCtx = new AudioCtx();
+        if (manualAudioCtx.state === 'suspended') await manualAudioCtx.resume();
+        nextPlayTime = manualAudioCtx.currentTime;
+
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        manualAudioWs = new WebSocket(`${proto}//${location.host}/ws/live-audio?callId=${encodeURIComponent(callId)}`);
+        manualAudioWs.binaryType = 'arraybuffer';
+
+        const metersEl = document.getElementById('liveAudioMeters');
+        const muteBtn = document.getElementById('liveMuteBtn');
+        if (metersEl) metersEl.style.display = 'flex';
+        if (muteBtn) { muteBtn.style.display = 'inline-flex'; muteBtn.textContent = 'Mute Mic'; }
+        manualMicMuted = false;
+
+        // Mic capture -> 16 kHz s16le PCM -> WebSocket
+        const src = manualAudioCtx.createMediaStreamSource(manualMicStream);
+        manualMicProcessor = manualAudioCtx.createScriptProcessor(2048, 1, 1);
+        const silentGain = manualAudioCtx.createGain();
+        silentGain.gain.value = 0;
+        src.connect(manualMicProcessor);
+        manualMicProcessor.connect(silentGain);
+        silentGain.connect(manualAudioCtx.destination);
+
+        manualMicProcessor.onaudioprocess = (e) => {
+            if (!manualAudioWs || manualAudioWs.readyState !== WebSocket.OPEN) return;
+            const input = e.inputBuffer.getChannelData(0);
+            if (manualMicMuted) {
+                setMeterWidth('micMeterFill', 0);
+                return;
+            }
+            let sum = 0;
+            for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+            setMeterWidth('micMeterFill', Math.sqrt(sum / input.length));
+
+            const pcm16 = downsampleTo16kPcm(input, manualAudioCtx.sampleRate);
+            // Send in 640-byte (20 ms) frames
+            const bytes = new Uint8Array(pcm16.buffer);
+            for (let off = 0; off < bytes.length; off += 640) {
+                const slice = bytes.subarray(off, Math.min(off + 640, bytes.length));
+                if (slice.length > 0) manualAudioWs.send(slice);
+            }
+        };
+
+        // Remote caller 16 kHz s16le PCM -> browser speaker
+        manualAudioWs.onmessage = (evt) => {
+            if (typeof evt.data === 'string') {
+                try {
+                    const msg = JSON.parse(evt.data);
+                    if (msg.type === 'stop') stopManualAudioBridge();
+                } catch (_) {}
+                return;
+            }
+            if (!manualAudioCtx) return;
+            const int16 = new Int16Array(evt.data);
+            if (!int16.length) return;
+            const f32 = new Float32Array(int16.length);
+            let sum = 0;
+            for (let i = 0; i < int16.length; i++) {
+                const v = int16[i] / 32768;
+                f32[i] = v;
+                sum += v * v;
+            }
+            setMeterWidth('remoteMeterFill', Math.sqrt(sum / int16.length));
+
+            const audioBuf = manualAudioCtx.createBuffer(1, f32.length, 16000);
+            audioBuf.getChannelData(0).set(f32);
+            const node = manualAudioCtx.createBufferSource();
+            node.buffer = audioBuf;
+            node.connect(manualAudioCtx.destination);
+            const now = manualAudioCtx.currentTime;
+            if (nextPlayTime < now) nextPlayTime = now + 0.04;
+            node.start(nextPlayTime);
+            nextPlayTime += audioBuf.duration;
+        };
+
+        manualAudioWs.onclose = () => stopManualAudioBridge();
+    } catch (err) {
+        stopManualAudioBridge();
+        showToast('Microphone access denied or audio bridge failed: ' + err.message, 'error');
+    }
+}
+
+function stopManualAudioBridge() {
+    if (manualMicProcessor) {
+        try { manualMicProcessor.disconnect(); } catch (_) {}
+        manualMicProcessor = null;
+    }
+    if (manualMicStream) {
+        manualMicStream.getTracks().forEach(t => t.stop());
+        manualMicStream = null;
+    }
+    if (manualAudioWs) {
+        const ws = manualAudioWs;
+        manualAudioWs = null;
+        try { ws.close(); } catch (_) {}
+    }
+    if (manualAudioCtx) {
+        const ctx = manualAudioCtx;
+        manualAudioCtx = null;
+        try { ctx.close(); } catch (_) {}
+    }
+    setMeterWidth('micMeterFill', 0);
+    setMeterWidth('remoteMeterFill', 0);
+    const metersEl = document.getElementById('liveAudioMeters');
+    const muteBtn = document.getElementById('liveMuteBtn');
+    if (metersEl) metersEl.style.display = 'none';
+    if (muteBtn) muteBtn.style.display = 'none';
 }
 
 // ════════════════════════════════════════════════
@@ -1013,6 +1371,7 @@ async function updateCellularStatus(isManual = false) {
         const label = document.getElementById('cellularStatusLabel');
         const details = document.getElementById('cellularDetails');
         const dot = document.getElementById('cellularDot');
+        const dialBadge = document.getElementById('dialerSimStatusBadge');
 
         if (data.online && data.device) {
             const h = data.device.health || {};
@@ -1023,10 +1382,12 @@ async function updateCellularStatus(isManual = false) {
             if (label) label.textContent = 'SIM Online';
             if (details) details.textContent = [devName, carrier, battery, audio].filter(Boolean).join(' · ');
             if (dot) dot.className = 'dot online';
+            if (dialBadge) { dialBadge.textContent = `SIM Ready · ${carrier}`; dialBadge.className = 'badge badge-success'; }
         } else {
             if (label) label.textContent = 'Gateway Standby';
             if (details) details.textContent = 'Click to open OpenLine Gateway';
             if (dot) dot.className = 'dot warn';
+            if (dialBadge) { dialBadge.textContent = 'SIM Offline — Open OpenLine on phone'; dialBadge.className = 'badge badge-live'; }
         }
     } catch (_) {}
 }
@@ -1151,10 +1512,12 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Initial boot
+updateDialModeUi(false);
 fetchRecordings(true);
 fetchAppointments(true);
 updateCellularStatus(true);
 loadAgentSettings(false);
+pollActiveCall();
 checkGoogleAuth();
 fetchAnalytics(true);
 initWebSocket();
@@ -1162,5 +1525,6 @@ initWebSocket();
 setInterval(() => fetchAppointments(false), 60_000);
 setInterval(() => fetchRecordings(false), 20_000);
 setInterval(() => updateCellularStatus(false), 20_000);
+setInterval(() => pollActiveCall(), 4_000);
 setInterval(() => checkGoogleAuth(), 5 * 60 * 1000);
 setInterval(() => fetchAnalytics(false), 3 * 60 * 1000);

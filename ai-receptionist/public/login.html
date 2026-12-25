@@ -3,91 +3,238 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Login — MedGuard AI</title>
+    <title>Admin Sign In — MedGuard AI</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        .login-shell { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem; background: radial-gradient(circle at center, #ffffff 0%, #eff6ff 50%, #fdf2f8 100%); }
-        .login-card { background: #ffffff; border: 1.5px solid rgba(59,130,246,0.25); border-radius: 20px; padding: 3rem; width: 100%; max-width: 420px; box-shadow: 0 25px 50px -12px rgba(59,130,246,0.12), 0 10px 20px -5px rgba(236,72,153,0.08); animation: slide-up 0.5s ease forwards; }
-        .login-header { text-align: center; margin-bottom: 2.5rem; }
-        .login-icon { font-size: 3rem; margin-bottom: 1rem; }
-        .login-title { font-size: 1.6rem; font-weight: 700; color: #1e293b; margin-bottom: 0.5rem; }
-        .login-sub { font-size: 0.9rem; color: #64748b; }
-        
-        .form-group { margin-bottom: 1.5rem; }
-        .form-label { display: block; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: #64748b; margin-bottom: 0.5rem; }
-        .form-input { width: 100%; background: #f8fafc; border: 1px solid rgba(59,130,246,0.2); border-radius: 10px; color: #1e293b; font-family: 'Outfit', sans-serif; font-size: 1rem; padding: 1rem 1.25rem; outline: none; transition: all 0.2s; }
-        .form-input:focus { border-color: #3b82f6; box-shadow: 0 0 0 4px rgba(59,130,246,0.15); background: #ffffff; }
-        
-        .login-btn { width: 100%; padding: 1rem; background: linear-gradient(135deg, #3b82f6, #1d4ed8); border: none; border-radius: 10px; color: #fff; font-family: 'Outfit', sans-serif; font-size: 1rem; font-weight: 700; cursor: pointer; transition: all 0.2s; box-shadow: 0 4px 18px rgba(59,130,246,0.35); margin-top: 1rem; }
-        .login-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 24px rgba(59,130,246,0.5); background: linear-gradient(135deg, #2563eb, #1e40af); }
-        .login-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
-        
-        .error-msg { background: rgba(244,63,94,0.1); border: 1px solid rgba(244,63,94,0.3); color: #e11d48; padding: 0.8rem 1rem; border-radius: 8px; font-size: 0.85rem; margin-bottom: 1.5rem; text-align: center; display: none; }
-        
-        @keyframes slide-up { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            height: 100%;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f172a;
+            color: #0f172a;
+            -webkit-font-smoothing: antialiased;
+        }
+        .login-shell {
+            min-height: 100dvh;
+            display: grid;
+            place-items: center;
+            padding: 1.5rem;
+            background:
+                radial-gradient(circle at 20% 20%, rgba(14, 165, 233, 0.18), transparent 45%),
+                radial-gradient(circle at 80% 80%, rgba(13, 148, 136, 0.16), transparent 45%),
+                #0f172a;
+        }
+        .login-card {
+            width: 100%;
+            max-width: 410px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            padding: 2.25rem 2rem;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 1.5rem;
+        }
+        .brand-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 11px;
+            background: linear-gradient(135deg, #0ea5e9, #0d9488);
+            display: grid;
+            place-items: center;
+            color: #ffffff;
+            flex-shrink: 0;
+        }
+        .brand h1 {
+            font-size: 1.2rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: #0f172a;
+        }
+        .brand h1 span { color: #0284c7; }
+        .brand p {
+            font-size: 0.76rem;
+            color: #64748b;
+            font-weight: 500;
+            margin-top: 2px;
+        }
+        .error-msg {
+            display: none;
+            background: #fff1f2;
+            border: 1px solid #fecdd3;
+            color: #be123c;
+            padding: 0.7rem 0.9rem;
+            border-radius: 9px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+        }
+        .form-group { margin-bottom: 1rem; }
+        .form-label {
+            display: block;
+            font-size: 0.76rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #475569;
+            margin-bottom: 0.38rem;
+        }
+        .input-wrap { position: relative; }
+        .form-input {
+            width: 100%;
+            height: 44px;
+            padding: 0 0.9rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 9px;
+            background: #f8fafc;
+            color: #0f172a;
+            font-family: inherit;
+            font-size: 0.92rem;
+            outline: none;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+        .form-input:focus {
+            background: #ffffff;
+            border-color: #0284c7;
+            box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+        }
+        .pw-input { padding-right: 3.8rem; }
+        .toggle-pw {
+            position: absolute;
+            right: 0.5rem;
+            top: 50%;
+            transform: translateY(-50%);
+            border: none;
+            background: transparent;
+            color: #64748b;
+            font-family: inherit;
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 0.3rem 0.5rem;
+            cursor: pointer;
+            border-radius: 6px;
+        }
+        .toggle-pw:hover { color: #0f172a; background: #e2e8f0; }
+        .login-btn {
+            width: 100%;
+            height: 44px;
+            margin-top: 0.5rem;
+            border: none;
+            border-radius: 9px;
+            background: #0284c7;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 0.92rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+        .login-btn:hover { background: #0369a1; }
+        .login-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+        .footer-links {
+            margin-top: 1.25rem;
+            padding-top: 1rem;
+            border-top: 1px solid #f1f5f9;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.78rem;
+            color: #64748b;
+        }
+        .footer-links a {
+            color: #0284c7;
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .footer-links a:hover { text-decoration: underline; }
     </style>
 </head>
 <body>
     <div class="login-shell">
         <div class="login-card">
-            <div class="login-header">
-                <div class="login-icon">🛡️</div>
-                <h1 class="login-title">Admin Login</h1>
-                <p class="login-sub">Secure access to MedGuard Dashboard</p>
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"></path>
+                        <path d="M12 7v10M7 12h10"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1>MedGuard <span>AI</span> Admin</h1>
+                    <p>Password-protected clinic operations portal</p>
+                </div>
             </div>
-            
-            <div id="errorMsg" class="error-msg"></div>
-            
+
+            <div id="errorMsg" class="error-msg" role="alert"></div>
+
             <form id="loginForm">
                 <div class="form-group">
                     <label class="form-label" for="username">Username</label>
-                    <input type="text" id="username" class="form-input" placeholder="admin" required autofocus>
+                    <input type="text" id="username" class="form-input" value="admin" autocomplete="username" required>
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="password">Password</label>
-                    <input type="password" id="password" class="form-input" placeholder="••••••••" required>
+                    <label class="form-label" for="password">Admin Password</label>
+                    <div class="input-wrap">
+                        <input type="password" id="password" class="form-input pw-input" placeholder="Enter admin password" autocomplete="current-password" required autofocus>
+                        <button type="button" class="toggle-pw" id="togglePwBtn">Show</button>
+                    </div>
                 </div>
-                <button type="submit" class="login-btn" id="loginBtn">Log In to Dashboard</button>
+                <button type="submit" class="login-btn" id="loginBtn">Unlock Admin Portal</button>
             </form>
+
+            <div class="footer-links">
+                <span>Protected by session cookie</span>
+                <a href="/">Back to Receptionist</a>
+            </div>
         </div>
     </div>
 
     <script>
+        const pwInput = document.getElementById('password');
+        const togglePwBtn = document.getElementById('togglePwBtn');
+        togglePwBtn.addEventListener('click', () => {
+            const show = pwInput.type === 'password';
+            pwInput.type = show ? 'text' : 'password';
+            togglePwBtn.textContent = show ? 'Hide' : 'Show';
+        });
+
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('loginBtn');
             const errorEl = document.getElementById('errorMsg');
-            const username = document.getElementById('username').value;
-            const password = document.getElementById('password').value;
-            
+            const username = document.getElementById('username').value.trim();
+            const password = pwInput.value;
+
             btn.disabled = true;
-            btn.textContent = 'Authenticating...';
+            btn.textContent = 'Signing in…';
             errorEl.style.display = 'none';
-            
+
             try {
                 const res = await fetch('/api/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password })
+                    body: JSON.stringify({ username, password }),
                 });
-                
                 const data = await res.json();
-                
                 if (res.ok && data.success) {
-                    btn.textContent = 'Success! Redirecting...';
-                    btn.style.background = '#10b981';
-                    btn.style.boxShadow = '0 4px 18px rgba(16,185,129,0.3)';
-                    setTimeout(() => { window.location.href = '/admin.html'; }, 500);
+                    btn.textContent = 'Access granted…';
+                    btn.style.background = '#059669';
+                    window.location.href = '/admin.html';
                 } else {
-                    throw new Error(data.error || 'Invalid credentials');
+                    throw new Error(data.error || 'Invalid password');
                 }
             } catch (err) {
-                errorEl.textContent = '❌ ' + err.message;
+                errorEl.textContent = err.message;
                 errorEl.style.display = 'block';
                 btn.disabled = false;
-                btn.textContent = 'Log In to Dashboard';
+                btn.textContent = 'Unlock Admin Portal';
+                pwInput.select();
             }
         });
     </script>
