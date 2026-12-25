@@ -1114,6 +1114,79 @@ app.post('/api/openline/webhook', (req, res) => {
     return res.json({ ok: true, event, callId: call.id });
 });
 
+// ── OpenLine AI Voice & Prompt Settings Proxy ─────────────────────────
+app.get('/api/openline/agent', adminAuth, async (req, res) => {
+    const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+    try {
+        const [agentRes, msgRes] = await Promise.all([
+            fetch(`${openlineUrl}/v1/agent`, {
+                headers: { Authorization: `Bearer ${openlineKey}` },
+                signal: AbortSignal.timeout(8000),
+            }),
+            fetch(`${openlineUrl}/v1/agent/messages?limit=20`, {
+                headers: { Authorization: `Bearer ${openlineKey}` },
+                signal: AbortSignal.timeout(8000),
+            }).catch(() => null),
+        ]);
+        if (!agentRes.ok) {
+            return res.status(agentRes.status).json({ error: `OpenLine returned HTTP ${agentRes.status}` });
+        }
+        const agentData = await agentRes.json();
+        const msgData = msgRes && msgRes.ok ? await msgRes.json().catch(() => ({ messages: [] })) : { messages: [] };
+        return res.json({
+            configured: Boolean(agentData.configured),
+            model: agentData.model || 'gemini-live',
+            settings: agentData.settings || {},
+            messages: Array.isArray(msgData.messages) ? msgData.messages : [],
+        });
+    } catch (e) {
+        return res.status(502).json({ error: `OpenLine gateway unreachable: ${e.message}` });
+    }
+});
+
+app.put('/api/openline/agent', adminAuth, async (req, res) => {
+    const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+    const body = req.body || {};
+    const payload = {};
+    if (typeof body.autoAnswer === 'boolean') payload.autoAnswer = body.autoAnswer;
+    if (typeof body.ownerName === 'string' && body.ownerName.trim()) payload.ownerName = body.ownerName.trim().slice(0, 80);
+    if (typeof body.about === 'string') payload.about = body.about.slice(0, 4000);
+    if (typeof body.voice === 'string' && body.voice.trim()) payload.voice = body.voice.trim().slice(0, 40);
+
+    if (Object.keys(payload).length === 0) {
+        return res.status(400).json({ error: 'No valid settings provided.' });
+    }
+
+    try {
+        const resp = await fetch(`${openlineUrl}/v1/agent`, {
+            method: 'PUT',
+            headers: {
+                Authorization: `Bearer ${openlineKey}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(8000),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            return res.status(resp.status).json({ error: data.error?.message || data.error || `OpenLine HTTP ${resp.status}` });
+        }
+        const s = data.settings || payload;
+        addLog(
+            'Admin',
+            'system',
+            `Updated AI Receptionist: Auto-Answer ${s.autoAnswer ? 'ON' : 'OFF'}, Voice ${s.voice || 'Kore'}, Clinic "${s.ownerName || 'MedGuard'}"`,
+            'ai-settings'
+        );
+        broadcastDashboardUpdate();
+        return res.json({ ok: true, settings: s });
+    } catch (e) {
+        return res.status(502).json({ error: `OpenLine gateway unreachable: ${e.message}` });
+    }
+});
+
 // ── OpenLine Gateway Status ───────────────────────────────────────────
 app.get('/api/openline/status', adminAuth, async (req, res) => {
     const openlineUrl = process.env.OPENLINE_URL || 'http://127.0.0.1:8989';

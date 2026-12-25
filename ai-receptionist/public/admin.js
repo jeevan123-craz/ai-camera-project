@@ -122,6 +122,8 @@ function switchSection(section) {
     if (section === 'analytics') {
         if (analyticsData) renderAnalyticsCharts(analyticsData);
         else fetchAnalytics();
+    } else if (section === 'ai-controls') {
+        loadAgentSettings(false);
     }
 }
 
@@ -817,6 +819,171 @@ async function fetchAnalytics(isManual = false) {
 }
 
 // ════════════════════════════════════════════════
+// AI Voice & Prompt Controls (Live OpenLine Agent)
+// ════════════════════════════════════════════════
+let currentAgentVoice = 'Kore';
+let agentSettingsLoaded = false;
+
+const PROMPT_PRESETS = {
+    standard:
+        'You are Alex, the warm, concise AI receptionist for MedGuard Health Clinic (123 Health Ave, Medical District, NY 10001; Mon-Fri 9 AM to 6 PM). Greet callers naturally in English or Tamil (match the caller language), listen attentively, keep responses to 1-2 short sentences, and help them book, reschedule, or cancel appointments or get clinic directions using your tools.',
+    tamil:
+        'You are Alex, the friendly AI receptionist for MedGuard Health Clinic (123 Health Ave, Medical District, NY 10001; Mon-Fri 9 AM to 6 PM). Greet the caller warmly in natural spoken Tamil first ("Vanakkam! MedGuard Health Clinic. Naan Alex pesuren, ungalukku eppadi udhava mudiyum?"). If the caller speaks English, smoothly switch to English. Keep replies to 1-2 short sentences and use your tools to book, reschedule, cancel appointments, or email directions.',
+    afterhours:
+        'You are Alex, the after-hours AI assistant for MedGuard Health Clinic. Politely let callers know the clinic is currently closed (regular hours are Monday through Friday, 9 AM to 6 PM). For medical emergencies, tell them to call emergency services immediately. Otherwise, ask for their name, reason for calling, and callback number, and save a message using take_message so staff can call them back first thing next business day.',
+};
+
+function updatePromptCharCount() {
+    const ta = document.getElementById('aiAboutPrompt');
+    const counter = document.getElementById('aiPromptCharCount');
+    if (ta && counter) counter.textContent = `${ta.value.length} / 4000`;
+}
+
+function selectAiVoice(voice) {
+    currentAgentVoice = voice || 'Kore';
+    const label = document.getElementById('aiSelectedVoiceLabel');
+    if (label) label.textContent = currentAgentVoice;
+    document.querySelectorAll('#voicePickerGrid .voice-card').forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.voice === currentAgentVoice);
+    });
+}
+
+function applyPromptPreset(key) {
+    const text = PROMPT_PRESETS[key];
+    const ta = document.getElementById('aiAboutPrompt');
+    if (!text || !ta) return;
+    ta.value = text;
+    updatePromptCharCount();
+    showToast('Preset loaded — click Save Live Settings to apply.', 'info');
+}
+
+function updateAutoAnswerUi(enabled) {
+    const toggle = document.getElementById('aiAutoAnswerToggle');
+    const pill = document.getElementById('aiAutoAnswerPill');
+    const desc = document.getElementById('aiAutoAnswerDesc');
+    if (toggle) toggle.checked = Boolean(enabled);
+    if (pill) pill.textContent = enabled ? 'ON' : 'OFF';
+    if (desc) {
+        desc.textContent = enabled
+            ? 'Active — incoming SIM calls on your phone are automatically answered by MedGuard AI.'
+            : 'Paused — incoming calls will ring normally until you answer manually.';
+    }
+}
+
+function renderAiMessages(messages = []) {
+    const list = document.getElementById('aiMessagesList');
+    const count = document.getElementById('aiMessagesCount');
+    if (count) count.textContent = String(messages.length);
+    if (!list) return;
+    if (!messages.length) {
+        list.innerHTML = '<div class="activity-empty">No callback messages recorded yet.</div>';
+        return;
+    }
+    list.innerHTML = messages.map(m => {
+        const urg = m.urgency || 'normal';
+        const urgClass = urg === 'high' ? 'badge-error' : (urg === 'low' ? 'badge-incoming' : 'badge-live');
+        const when = m.takenAt ? new Date(m.takenAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+        return `<div class="ai-msg-item">
+            <div class="ai-msg-head">
+                <span class="cell-primary">${esc(m.callerName || m.remoteNumber || 'Caller')}</span>
+                <span class="badge ${urgClass}">${esc(urg)}</span>
+            </div>
+            <div class="ai-msg-reason">${esc(m.reason || 'Requested callback')}</div>
+            <div class="cell-sub" style="margin-top:4px;">${esc(m.callbackNumber || m.remoteNumber || '')}${when ? ' · ' + esc(when) : ''}</div>
+        </div>`;
+    }).join('');
+}
+
+async function loadAgentSettings(force = false) {
+    if (!force && agentSettingsLoaded) return;
+    try {
+        const res = await fetch('/api/openline/agent');
+        if (res.status === 401) {
+            window.location.href = '/login.html';
+            return;
+        }
+        const data = await res.json();
+        if (!res.ok) {
+            if (force) showToast(data.error || 'Could not load AI settings.', 'error');
+            return;
+        }
+        agentSettingsLoaded = true;
+        const s = data.settings || {};
+        const modelBadge = document.getElementById('aiModelBadge');
+        if (modelBadge) modelBadge.textContent = `${data.model || 'Gemini Live'} · ${data.configured ? 'Ready' : 'Key Missing'}`;
+
+        updateAutoAnswerUi(Boolean(s.autoAnswer));
+        selectAiVoice(s.voice || 'Kore');
+
+        const ownerEl = document.getElementById('aiOwnerName');
+        const aboutEl = document.getElementById('aiAboutPrompt');
+        if (ownerEl) ownerEl.value = s.ownerName || 'MedGuard Health Clinic';
+        if (aboutEl) {
+            aboutEl.value = s.about || '';
+            updatePromptCharCount();
+        }
+        renderAiMessages(data.messages || []);
+    } catch (err) {
+        if (force) showToast('Failed to reach OpenLine gateway.', 'error');
+    }
+}
+
+async function quickToggleAutoAnswer(enabled) {
+    updateAutoAnswerUi(enabled);
+    try {
+        const res = await fetch('/api/openline/agent', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ autoAnswer: Boolean(enabled) }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Update failed');
+        updateAutoAnswerUi(Boolean(data.settings?.autoAnswer));
+        showToast(`Auto-Answer turned ${enabled ? 'ON' : 'OFF'}.`, 'success');
+    } catch (err) {
+        updateAutoAnswerUi(!enabled);
+        showToast(err.message || 'Could not toggle Auto-Answer.', 'error');
+    }
+}
+
+async function saveAgentSettings() {
+    const btn = document.getElementById('aiSaveBtn');
+    const ownerName = (document.getElementById('aiOwnerName')?.value || '').trim();
+    const about = document.getElementById('aiAboutPrompt')?.value || '';
+    const autoAnswer = Boolean(document.getElementById('aiAutoAnswerToggle')?.checked);
+
+    if (!ownerName) {
+        showToast('Clinic / Owner name is required.', 'error');
+        return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+    try {
+        const res = await fetch('/api/openline/agent', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                autoAnswer,
+                ownerName,
+                about,
+                voice: currentAgentVoice,
+            }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to save settings');
+        updateAutoAnswerUi(Boolean(data.settings?.autoAnswer));
+        selectAiVoice(data.settings?.voice || currentAgentVoice);
+        const hint = document.getElementById('aiSaveHint');
+        if (hint) hint.textContent = 'Saved live at ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        showToast('AI Voice & Prompt settings saved live!', 'success');
+    } catch (err) {
+        showToast(err.message || 'Could not save AI settings.', 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Save Live Settings'; }
+    }
+}
+
+// ════════════════════════════════════════════════
 // SIM Gateway Direct Navigation
 // ════════════════════════════════════════════════
 let currentOpenlineUrl = 'https://openline-cellular-gateway.onrender.com';
@@ -871,6 +1038,7 @@ function manualRefresh() {
         fetchAppointments(true),
         fetchRecordings(true),
         updateCellularStatus(true),
+        loadAgentSettings(true),
         fetchAnalytics(true),
         checkGoogleAuth(),
     ]).finally(() => {
@@ -964,6 +1132,7 @@ const debouncedRenderLogs = debounce(() => renderLogs(true), 150);
 
 document.getElementById('aptSearch')?.addEventListener('input', debounce(() => renderAppointments(true), 150));
 document.getElementById('recSearch')?.addEventListener('input', debounce(() => renderRecordings(true), 150));
+document.getElementById('aiAboutPrompt')?.addEventListener('input', updatePromptCharCount);
 
 // Close modal on backdrop click or Escape
 document.getElementById('rxModal')?.addEventListener('click', e => {
@@ -985,6 +1154,7 @@ document.addEventListener('visibilitychange', () => {
 fetchRecordings(true);
 fetchAppointments(true);
 updateCellularStatus(true);
+loadAgentSettings(false);
 checkGoogleAuth();
 fetchAnalytics(true);
 initWebSocket();

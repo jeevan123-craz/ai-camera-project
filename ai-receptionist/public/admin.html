@@ -197,6 +197,9 @@
                     <button class="workspace-tab" role="tab" aria-selected="false" data-section="appointments" onclick="switchSection('appointments')">
                         Appointments <span class="tab-pill" id="appointmentsCountBadge">0</span>
                     </button>
+                    <button class="workspace-tab" role="tab" aria-selected="false" data-section="ai-controls" onclick="switchSection('ai-controls')">
+                        AI Voice &amp; Prompt <span class="tab-pill" id="aiAutoAnswerPill">…</span>
+                    </button>
                     <button class="workspace-tab" role="tab" aria-selected="false" data-section="analytics" onclick="switchSection('analytics')">
                         Analytics <span class="tab-pill" id="analyticsTotalBadge">—</span>
                     </button>
@@ -264,6 +267,118 @@
                                 </tr>
                             </tbody>
                         </table>
+                    </div>
+                </section>
+
+                <!-- ══ AI VOICE & PROMPT CONTROLS ══ -->
+                <section class="panel-section" id="section-ai-controls" data-section="ai-controls">
+                    <div class="section-toolbar">
+                        <div>
+                            <h2 class="section-title">AI Voice &amp; Receptionist Controls</h2>
+                            <p class="section-desc">Live Gemini Live phone assistant configuration — changes apply immediately to incoming &amp; outbound SIM calls.</p>
+                        </div>
+                        <div class="toolbar-controls">
+                            <span class="badge badge-incoming" id="aiModelBadge">Model: checking…</span>
+                            <button class="btn-secondary" type="button" onclick="loadAgentSettings(true)">Reload Live</button>
+                        </div>
+                    </div>
+
+                    <div class="ai-controls-grid">
+                        <!-- Left Column: Auto-Answer + Voice + Prompt -->
+                        <div class="ai-controls-main">
+                            <!-- Auto-Answer Toggle Card -->
+                            <div class="card ai-card auto-answer-card">
+                                <div class="auto-answer-copy">
+                                    <div class="auto-answer-title">Auto-Answer Incoming SIM Calls</div>
+                                    <div class="auto-answer-desc" id="aiAutoAnswerDesc">When enabled, your connected phone automatically answers incoming calls and hands them to MedGuard AI.</div>
+                                </div>
+                                <label class="switch" aria-label="Toggle Auto-Answer">
+                                    <input type="checkbox" id="aiAutoAnswerToggle" onchange="quickToggleAutoAnswer(this.checked)">
+                                    <span class="switch-slider"></span>
+                                </label>
+                            </div>
+
+                            <!-- Gemini Voice Picker -->
+                            <div class="card ai-card">
+                                <div class="ai-card-head">
+                                    <h3>Gemini Live Voice</h3>
+                                    <span class="cell-sub">Selected: <strong id="aiSelectedVoiceLabel">Kore</strong></span>
+                                </div>
+                                <div class="voice-grid" id="voicePickerGrid">
+                                    <button type="button" class="voice-card" data-voice="Kore" onclick="selectAiVoice('Kore')">
+                                        <span class="voice-name">Kore</span>
+                                        <span class="voice-tag">Firm · Professional</span>
+                                    </button>
+                                    <button type="button" class="voice-card" data-voice="Aoede" onclick="selectAiVoice('Aoede')">
+                                        <span class="voice-name">Aoede</span>
+                                        <span class="voice-tag">Warm · Breezy</span>
+                                    </button>
+                                    <button type="button" class="voice-card" data-voice="Leda" onclick="selectAiVoice('Leda')">
+                                        <span class="voice-name">Leda</span>
+                                        <span class="voice-tag">Friendly · Bright</span>
+                                    </button>
+                                    <button type="button" class="voice-card" data-voice="Zephyr" onclick="selectAiVoice('Zephyr')">
+                                        <span class="voice-name">Zephyr</span>
+                                        <span class="voice-tag">Clear · Crisp</span>
+                                    </button>
+                                    <button type="button" class="voice-card" data-voice="Puck" onclick="selectAiVoice('Puck')">
+                                        <span class="voice-name">Puck</span>
+                                        <span class="voice-tag">Upbeat · Energetic</span>
+                                    </button>
+                                    <button type="button" class="voice-card" data-voice="Charon" onclick="selectAiVoice('Charon')">
+                                        <span class="voice-name">Charon</span>
+                                        <span class="voice-tag">Calm · Informative</span>
+                                    </button>
+                                    <button type="button" class="voice-card" data-voice="Fenrir" onclick="selectAiVoice('Fenrir')">
+                                        <span class="voice-name">Fenrir</span>
+                                        <span class="voice-tag">Expressive · Warm</span>
+                                    </button>
+                                    <button type="button" class="voice-card" data-voice="Orus" onclick="selectAiVoice('Orus')">
+                                        <span class="voice-name">Orus</span>
+                                        <span class="voice-tag">Deep · Confident</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Clinic Greeting & System Prompt Editor -->
+                            <div class="card ai-card">
+                                <div class="ai-card-head">
+                                    <h3>Clinic Greeting &amp; Instructions</h3>
+                                    <span class="cell-sub" id="aiPromptCharCount">0 / 4000</span>
+                                </div>
+                                <div class="form-group">
+                                    <label for="aiOwnerName">Clinic / Receptionist Owner Name</label>
+                                    <input type="text" id="aiOwnerName" class="form-control" maxlength="80" placeholder="MedGuard Health Clinic">
+                                </div>
+                                <div class="preset-row">
+                                    <span class="preset-label">Quick Presets:</span>
+                                    <button type="button" class="btn-rx" onclick="applyPromptPreset('standard')">Standard Clinic (EN + Tamil)</button>
+                                    <button type="button" class="btn-rx" onclick="applyPromptPreset('tamil')">Tamil First</button>
+                                    <button type="button" class="btn-rx" onclick="applyPromptPreset('afterhours')">After-Hours Message Only</button>
+                                </div>
+                                <div class="form-group">
+                                    <label for="aiAboutPrompt">Live System Prompt &amp; Greeting Behavior</label>
+                                    <textarea id="aiAboutPrompt" class="form-control prompt-textarea" rows="6" maxlength="4000" placeholder="Describe clinic hours, doctors, greeting style, and how the AI should assist callers…"></textarea>
+                                </div>
+                                <div class="ai-save-row">
+                                    <span class="cell-sub" id="aiSaveHint">Applies immediately to the next call.</span>
+                                    <button type="button" class="btn-primary" id="aiSaveBtn" onclick="saveAgentSettings()">Save Live Settings</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right Column: Messages Taken by AI -->
+                        <div class="ai-controls-side">
+                            <div class="card ai-card">
+                                <div class="ai-card-head">
+                                    <h3>Callback Messages Taken by AI</h3>
+                                    <span class="badge badge-incoming" id="aiMessagesCount">0</span>
+                                </div>
+                                <div id="aiMessagesList" class="ai-messages-list">
+                                    <div class="activity-empty">No callback messages recorded yet.</div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </section>
 
