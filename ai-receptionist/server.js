@@ -341,14 +341,15 @@ async function fetchAndAttachTranscript(callId, recordingId, attempt = 1) {
         if (!resp.ok) return;
         const data = await resp.json();
         const lines = Array.isArray(data.transcript) ? data.transcript : [];
-        if (lines.length === 0) {
+        const usage = data.usage && typeof data.usage === 'object' && data.usage.totalTokens > 0 ? data.usage : null;
+        if (lines.length === 0 && !usage) {
             if (attempt < 2) {
                 setTimeout(() => void fetchAndAttachTranscript(callId, recordingId, attempt + 1), 3000).unref();
             }
             return;
         }
 
-        storage.updateRecordingTranscript(callId, lines);
+        storage.updateRecordingTranscript(callId, lines, usage);
         if (!loggedTranscriptCalls.has(callId)) {
             loggedTranscriptCalls.add(callId);
             if (loggedTranscriptCalls.size > 200) loggedTranscriptCalls.clear();
@@ -1622,6 +1623,125 @@ app.get('/api/appointments', adminAuth, async (req, res) => {
         console.error('Error fetching appointments:', err);
         res.status(500).json({ error: 'Failed to fetch appointments' });
     }
+});
+
+// ── Gemini Live Token Usage Summary (Cloudflare KV persisted + Live OpenLine) ──
+function estimateGeminiLiveCostUsd(u) {
+    if (!u) return 0;
+    const audioIn = Number(u.audioInputTokens || 0);
+    const audioOut = Number(u.audioOutputTokens || 0);
+    const textIn = Number(u.textInputTokens || 0);
+    const textOut = Number(u.textOutputTokens || 0);
+    const knownIn = audioIn + textIn;
+    const knownOut = audioOut + textOut;
+    const prompt = Number(u.promptTokens || 0);
+    const resp = Number(u.responseTokens || 0);
+    // If modality breakdown is absent, treat input/output conservatively as audio modality
+    const effAudioIn = knownIn > 0 ? audioIn : prompt;
+    const effTextIn = knownIn > 0 ? textIn : 0;
+    const effAudioOut = knownOut > 0 ? audioOut : resp;
+    const effTextOut = knownOut > 0 ? textOut : 0;
+    // Gemini 2.5 Flash Native Audio reference rates per 1M tokens:
+    // Audio in $3.00, Audio out $12.00, Text in $0.50, Text out $2.00
+    return (
+        (effAudioIn * 3.0) +
+        (effAudioOut * 12.0) +
+        (effTextIn * 0.5) +
+        (effTextOut * 2.0)
+    ) / 1_000_000;
+}
+
+app.get('/api/gemini-usage', adminAuth, async (_req, res) => {
+    const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+
+    // 1. Persisted recordings from SQLite (hydrated from Cloudflare KV)
+    const recs = storage.getRecordings(100);
+    const byCallId = new Map();
+    for (const r of recs) {
+        if (r.tokenUsage && r.tokenUsage.totalTokens > 0) {
+            const key = r.callId || r.id;
+            byCallId.set(key, {
+                callId: key,
+                recordingId: r.id,
+                patientName: r.patientName || 'Caller',
+                phone: r.phone || 'Unknown',
+                time: r.time || '',
+                timestamp: r.timestamp,
+                durationSec: r.durationSec || 0,
+                ...r.tokenUsage,
+                estimatedCostUsd: estimateGeminiLiveCostUsd(r.tokenUsage),
+            });
+        }
+    }
+
+    // 2. Merge live / recent OpenLine usage (captures active calls + any not yet persisted)
+    let activeModel = 'gemini-live';
+    try {
+        const resp = await fetch(`${openlineUrl}/v1/agent/usage?limit=50`, {
+            headers: { Authorization: `Bearer ${openlineKey}` },
+            signal: AbortSignal.timeout(4000),
+        });
+        if (resp.ok) {
+            const live = await resp.json();
+            if (live.model) activeModel = live.model;
+            for (const c of live.calls || []) {
+                if (!c?.callId || !(c.totalTokens > 0)) continue;
+                const existing = byCallId.get(c.callId);
+                if (!existing || c.totalTokens > existing.totalTokens) {
+                    const rec = storage.getRecordingByCallId(c.callId);
+                    byCallId.set(c.callId, {
+                        callId: c.callId,
+                        recordingId: rec?.id || null,
+                        patientName: rec?.patientName || 'Live Call',
+                        phone: rec?.phone || 'SIM Call',
+                        time: rec?.time || formatCallTimeIst(new Date(c.updatedAt || Date.now())),
+                        timestamp: rec?.timestamp || c.updatedAt || new Date().toISOString(),
+                        durationSec: rec?.durationSec || 0,
+                        ...c,
+                        estimatedCostUsd: estimateGeminiLiveCostUsd(c),
+                    });
+                }
+            }
+        }
+    } catch (_) {}
+
+    const calls = Array.from(byCallId.values()).sort((a, b) =>
+        String(b.timestamp || b.updatedAt || '').localeCompare(String(a.timestamp || a.updatedAt || ''))
+    );
+
+    const totals = {
+        calls: calls.length,
+        turns: 0,
+        promptTokens: 0,
+        responseTokens: 0,
+        cachedTokens: 0,
+        totalTokens: 0,
+        audioInputTokens: 0,
+        audioOutputTokens: 0,
+        textInputTokens: 0,
+        textOutputTokens: 0,
+        estimatedCostUsd: 0,
+    };
+    for (const c of calls) {
+        totals.turns += Number(c.turns || 0);
+        totals.promptTokens += Number(c.promptTokens || 0);
+        totals.responseTokens += Number(c.responseTokens || 0);
+        totals.cachedTokens += Number(c.cachedTokens || 0);
+        totals.totalTokens += Number(c.totalTokens || 0);
+        totals.audioInputTokens += Number(c.audioInputTokens || 0);
+        totals.audioOutputTokens += Number(c.audioOutputTokens || 0);
+        totals.textInputTokens += Number(c.textInputTokens || 0);
+        totals.textOutputTokens += Number(c.textOutputTokens || 0);
+        totals.estimatedCostUsd += Number(c.estimatedCostUsd || 0);
+    }
+
+    res.json({
+        model: activeModel,
+        totals,
+        calls,
+        aiStudioUrl: 'https://aistudio.google.com/usage',
+    });
 });
 
 // ── Voice Recordings Endpoints (Real SQLite-backed Audio & Metadata) ───────

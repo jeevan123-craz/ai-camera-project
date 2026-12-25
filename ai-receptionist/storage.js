@@ -53,10 +53,14 @@ db.exec(`
     );
 `);
 
-// Migrate existing databases created before next_retry_at existed.
+// Migrate existing databases created before next_retry_at or token_usage existed.
 const retryColumns = db.prepare('PRAGMA table_info(retry_jobs)').all();
 if (!retryColumns.some(col => col.name === 'next_retry_at')) {
     db.exec('ALTER TABLE retry_jobs ADD COLUMN next_retry_at TEXT');
+}
+const recColumns = db.prepare('PRAGMA table_info(voice_recordings)').all();
+if (!recColumns.some(col => col.name === 'token_usage')) {
+    db.exec('ALTER TABLE voice_recordings ADD COLUMN token_usage TEXT');
 }
 
 const legacyPrescriptions = process.env.LEGACY_PRESCRIPTIONS_PATH !== undefined
@@ -148,6 +152,13 @@ function mapRecordingRow(row) {
             if (Array.isArray(parsed)) transcript = parsed;
         } catch (_) {}
     }
+    let tokenUsage = null;
+    if (row.token_usage) {
+        try {
+            const parsed = JSON.parse(row.token_usage);
+            if (parsed && typeof parsed === 'object') tokenUsage = parsed;
+        } catch (_) {}
+    }
     const audioBytes = Number(row.audio_bytes || 0);
     return {
         id: row.id,
@@ -164,6 +175,7 @@ function mapRecordingRow(row) {
         audioBytes,
         audioUrl: audioBytes > 44 ? `/api/recordings/${encodeURIComponent(row.id)}/audio` : null,
         transcript,
+        tokenUsage,
         timestamp: row.timestamp,
     };
 }
@@ -174,11 +186,14 @@ function upsertRecording(rec) {
     const transcriptJson = rec.transcript !== undefined
         ? (typeof rec.transcript === 'string' ? rec.transcript : JSON.stringify(rec.transcript))
         : null;
+    const tokenUsageJson = rec.tokenUsage !== undefined && rec.tokenUsage !== null
+        ? (typeof rec.tokenUsage === 'string' ? rec.tokenUsage : JSON.stringify(rec.tokenUsage))
+        : null;
     db.prepare(`
         INSERT INTO voice_recordings (
             id, call_id, direction, patient_name, phone, doctor_name, time_label,
-            reason, provider, status, duration_sec, audio_bytes, transcript, timestamp
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            reason, provider, status, duration_sec, audio_bytes, transcript, token_usage, timestamp
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             call_id = COALESCE(excluded.call_id, voice_recordings.call_id),
             direction = COALESCE(excluded.direction, voice_recordings.direction),
@@ -191,7 +206,8 @@ function upsertRecording(rec) {
             status = excluded.status,
             duration_sec = CASE WHEN excluded.duration_sec > 0 THEN excluded.duration_sec ELSE voice_recordings.duration_sec END,
             audio_bytes = CASE WHEN excluded.audio_bytes > 0 THEN excluded.audio_bytes ELSE voice_recordings.audio_bytes END,
-            transcript = COALESCE(excluded.transcript, voice_recordings.transcript)
+            transcript = COALESCE(excluded.transcript, voice_recordings.transcript),
+            token_usage = COALESCE(excluded.token_usage, voice_recordings.token_usage)
     `).run(
         id,
         rec.callId || null,
@@ -206,6 +222,7 @@ function upsertRecording(rec) {
         Number(rec.durationSec || 0),
         Number(rec.audioBytes || 0),
         transcriptJson,
+        tokenUsageJson,
         rec.timestamp || new Date().toISOString()
     );
     // Retain the 50 newest recordings so SQLite stays compact on cloud containers
@@ -229,19 +246,29 @@ function saveRecordingAudio(id, wavBuffer, { durationSec = 0, status = 'Complete
     return getRecordingById(id);
 }
 
-function updateRecordingTranscript(callIdOrId, transcript) {
+function updateRecordingTranscript(callIdOrId, transcript, tokenUsage) {
     const transcriptJson = JSON.stringify(Array.isArray(transcript) ? transcript : []);
+    const tokenUsageJson = tokenUsage && typeof tokenUsage === 'object' ? JSON.stringify(tokenUsage) : null;
     db.prepare(`
         UPDATE voice_recordings
-        SET transcript = ?
+        SET transcript = ?, token_usage = COALESCE(?, token_usage)
         WHERE call_id = ? OR id = ?
-    `).run(transcriptJson, callIdOrId, callIdOrId);
+    `).run(transcriptJson, tokenUsageJson, callIdOrId, callIdOrId);
+}
+
+function updateRecordingUsage(callIdOrId, tokenUsage) {
+    if (!tokenUsage || typeof tokenUsage !== 'object') return;
+    db.prepare(`
+        UPDATE voice_recordings
+        SET token_usage = ?
+        WHERE call_id = ? OR id = ?
+    `).run(JSON.stringify(tokenUsage), callIdOrId, callIdOrId);
 }
 
 function getRecordingById(id) {
     const row = db.prepare(`
         SELECT id, call_id, direction, patient_name, phone, doctor_name, time_label,
-               reason, provider, status, duration_sec, audio_bytes, transcript, timestamp
+               reason, provider, status, duration_sec, audio_bytes, transcript, token_usage, timestamp
         FROM voice_recordings WHERE id = ?
     `).get(id);
     return mapRecordingRow(row);
@@ -251,7 +278,7 @@ function getRecordingByCallId(callId) {
     if (!callId) return null;
     const row = db.prepare(`
         SELECT id, call_id, direction, patient_name, phone, doctor_name, time_label,
-               reason, provider, status, duration_sec, audio_bytes, transcript, timestamp
+               reason, provider, status, duration_sec, audio_bytes, transcript, token_usage, timestamp
         FROM voice_recordings WHERE call_id = ?
     `).get(callId);
     return mapRecordingRow(row);
@@ -260,7 +287,7 @@ function getRecordingByCallId(callId) {
 function getRecordings(limit = 50) {
     const rows = db.prepare(`
         SELECT id, call_id, direction, patient_name, phone, doctor_name, time_label,
-               reason, provider, status, duration_sec, audio_bytes, transcript, timestamp
+               reason, provider, status, duration_sec, audio_bytes, transcript, token_usage, timestamp
         FROM voice_recordings ORDER BY timestamp DESC LIMIT ?
     `).all(limit);
     return rows.map(mapRecordingRow);
@@ -297,6 +324,7 @@ module.exports = {
     upsertRecording,
     saveRecordingAudio,
     updateRecordingTranscript,
+    updateRecordingUsage,
     getRecordingById,
     getRecordingByCallId,
     getRecordings,

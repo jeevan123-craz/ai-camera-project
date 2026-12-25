@@ -122,6 +122,7 @@ function switchSection(section) {
     if (section === 'analytics') {
         if (analyticsData) renderAnalyticsCharts(analyticsData);
         else fetchAnalytics();
+        fetchGeminiUsage(true);
     } else if (section === 'ai-controls') {
         loadAgentSettings(false);
     } else if (section === 'dialer') {
@@ -287,7 +288,7 @@ function renderRecordings(force = false) {
         })
         : allRecordings;
 
-    const sig = q + '|' + list.map(r => `${r.id}:${r.status}:${r.durationSec}:${r.audioBytes || 0}:${(r.transcript || []).length}`).join(';');
+    const sig = q + '|' + list.map(r => `${r.id}:${r.status}:${r.durationSec}:${r.audioBytes || 0}:${(r.transcript || []).length}:${r.tokenUsage?.totalTokens || 0}`).join(';');
     if (!force && sig === lastRecordingsSig) return;
     lastRecordingsSig = sig;
 
@@ -347,6 +348,9 @@ function renderRecordings(force = false) {
         }
 
         const timeLabel = r.time || (r.timestamp ? new Date(r.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—');
+        const tokHtml = r.tokenUsage && r.tokenUsage.totalTokens > 0
+            ? `<div><span class="token-pill" title="Input: ${Number(r.tokenUsage.promptTokens || 0).toLocaleString()} · Output: ${Number(r.tokenUsage.responseTokens || 0).toLocaleString()} · Turns: ${r.tokenUsage.turns || 0}">${formatCompactTokens(r.tokenUsage.totalTokens)} tok</span></div>`
+            : '';
 
         return `<tr>
             <td>
@@ -356,7 +360,7 @@ function renderRecordings(force = false) {
             <td class="phone-mono">${esc(formatRecordingPhone(r.phone))}</td>
             <td><span class="badge ${dirClass}">${dirLabel}</span></td>
             <td class="cell-sub" style="white-space:nowrap;">${esc(timeLabel)}</td>
-            <td><span class="badge ${statusClass}">${esc(statusText)}</span></td>
+            <td><span class="badge ${statusClass}">${esc(statusText)}</span>${tokHtml}</td>
             <td>${audioCell}${transcriptHtml}</td>
         </tr>`;
     }).join('');
@@ -1163,6 +1167,70 @@ function renderAnalyticsCharts(a) {
     });
 }
 
+// ════════════════════════════════════════════════
+// Gemini Live Token Usage Analytics
+// ════════════════════════════════════════════════
+function formatCompactTokens(n) {
+    const val = Number(n || 0);
+    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(2)}M`;
+    if (val >= 1_000) return `${(val / 1_000).toFixed(1)}k`;
+    return String(val);
+}
+
+function formatUsd(cost) {
+    const c = Number(cost || 0);
+    if (c === 0) return '$0.0000';
+    if (c < 0.01) return `$${c.toFixed(4)}`;
+    return `$${c.toFixed(3)}`;
+}
+
+async function fetchGeminiUsage(isManual = false) {
+    if (!isManual && document.hidden) return;
+    try {
+        const res = await fetch('/api/gemini-usage');
+        if (!res.ok) return;
+        const data = await res.json();
+        const t = data.totals || {};
+
+        const modelBadge = document.getElementById('usageModelBadge');
+        if (modelBadge) modelBadge.textContent = data.model || 'Gemini Live';
+
+        const setEl = (id, text) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = text;
+        };
+        setEl('usageTotalTokens', Number(t.totalTokens || 0).toLocaleString());
+        setEl('usageCallsSub', `${t.calls || 0} tracked call${t.calls === 1 ? '' : 's'} · ${t.turns || 0} turn${t.turns === 1 ? '' : 's'}`);
+        setEl('usagePromptTokens', Number(t.promptTokens || 0).toLocaleString());
+        setEl('usageInputSplit', `Audio: ${formatCompactTokens(t.audioInputTokens)} · Text: ${formatCompactTokens(t.textInputTokens)}`);
+        setEl('usageResponseTokens', Number(t.responseTokens || 0).toLocaleString());
+        setEl('usageOutputSplit', `Audio: ${formatCompactTokens(t.audioOutputTokens)} · Text: ${formatCompactTokens(t.textOutputTokens)}`);
+        setEl('usageEstCost', formatUsd(t.estimatedCostUsd));
+
+        const tbody = document.getElementById('usage-calls-body');
+        if (!tbody) return;
+        const calls = Array.isArray(data.calls) ? data.calls : [];
+        if (!calls.length) {
+            tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Token usage will appear here automatically after your next Gemini Live phone call.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = calls.map(c => `<tr>
+            <td>
+                <div class="cell-primary">${esc(c.patientName || 'Caller')}</div>
+                <div class="cell-sub">${esc(formatRecordingPhone(c.phone))}</div>
+            </td>
+            <td class="cell-sub" style="white-space:nowrap;">${esc(c.time || '—')}</td>
+            <td>${Number(c.turns || 0)}</td>
+            <td class="phone-mono">${Number(c.promptTokens || 0).toLocaleString()}</td>
+            <td class="phone-mono">${Number(c.responseTokens || 0).toLocaleString()}</td>
+            <td class="phone-mono"><strong>${Number(c.totalTokens || 0).toLocaleString()}</strong></td>
+            <td class="phone-mono">${formatUsd(c.estimatedCostUsd)}</td>
+        </tr>`).join('');
+    } catch (err) {
+        console.warn('Gemini usage fetch failed:', err);
+    }
+}
+
 async function fetchAnalytics(isManual = false) {
     if (!isManual && document.hidden) return;
     try {
@@ -1401,6 +1469,7 @@ function manualRefresh() {
         updateCellularStatus(true),
         loadAgentSettings(true),
         fetchAnalytics(true),
+        fetchGeminiUsage(true),
         checkGoogleAuth(),
     ]).finally(() => {
         if (btn) btn.disabled = false;
@@ -1520,11 +1589,13 @@ loadAgentSettings(false);
 pollActiveCall();
 checkGoogleAuth();
 fetchAnalytics(true);
+fetchGeminiUsage(true);
 initWebSocket();
 
 setInterval(() => fetchAppointments(false), 60_000);
 setInterval(() => fetchRecordings(false), 20_000);
 setInterval(() => updateCellularStatus(false), 20_000);
 setInterval(() => pollActiveCall(), 4_000);
+setInterval(() => fetchGeminiUsage(false), 30_000);
 setInterval(() => checkGoogleAuth(), 5 * 60 * 1000);
 setInterval(() => fetchAnalytics(false), 3 * 60 * 1000);

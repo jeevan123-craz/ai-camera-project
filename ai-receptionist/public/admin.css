@@ -1303,6 +1303,60 @@ nav {
     line-height: 1.45;
 }
 
+/* Gemini Live Token Usage Card */
+.token-usage-card {
+    padding: 1.2rem 1.3rem;
+}
+
+.usage-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.usage-kpi {
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+}
+
+.usage-kpi-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+}
+
+.usage-kpi-val {
+    font-size: 1.45rem;
+    font-weight: 800;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+}
+
+.usage-kpi-sub {
+    font-size: 0.72rem;
+    color: var(--muted);
+}
+
+.token-pill {
+    display: inline-block;
+    margin-top: 4px;
+    padding: 0.14rem 0.48rem;
+    border-radius: 6px;
+    background: #eef2ff;
+    color: #4338ca;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
 /* Analytics */
 .analytics-grid {
     display: grid;
@@ -1592,6 +1646,7 @@ nav {
 /* Responsive */
 @media (max-width: 1080px) {
     .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .usage-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .analytics-grid { grid-template-columns: 1fr; }
     .ai-controls-grid { grid-template-columns: 1fr; }
     .dialer-grid { grid-template-columns: 1fr; }

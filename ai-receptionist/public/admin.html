@@ -507,7 +507,64 @@
 
                 <!-- ══ CLINIC ANALYTICS ══ -->
                 <section class="panel-section" id="section-analytics" data-section="analytics">
-                    <div class="section-toolbar">
+                    <!-- Gemini Live API Token Usage Card -->
+                    <div class="card token-usage-card">
+                        <div class="section-toolbar" style="margin-bottom:0.85rem;">
+                            <div>
+                                <h2 class="section-title">Gemini Live API Token Usage</h2>
+                                <p class="section-desc">Live &amp; Cloudflare KV-persisted token counts from phone calls (exact per-turn metadata from Gemini Live).</p>
+                            </div>
+                            <div class="toolbar-controls">
+                                <span class="badge badge-incoming" id="usageModelBadge">Gemini Live</span>
+                                <button class="btn-secondary" type="button" onclick="fetchGeminiUsage(true)">Refresh Usage</button>
+                                <a class="btn-dark" href="https://aistudio.google.com/usage" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">AI Studio &#8599;</a>
+                            </div>
+                        </div>
+
+                        <div class="usage-kpi-grid">
+                            <div class="usage-kpi">
+                                <span class="usage-kpi-label">Total Tokens</span>
+                                <strong class="usage-kpi-val" id="usageTotalTokens">0</strong>
+                                <span class="usage-kpi-sub" id="usageCallsSub">0 tracked calls · 0 turns</span>
+                            </div>
+                            <div class="usage-kpi">
+                                <span class="usage-kpi-label">Input Tokens</span>
+                                <strong class="usage-kpi-val" id="usagePromptTokens">0</strong>
+                                <span class="usage-kpi-sub" id="usageInputSplit">Audio: 0 · Text: 0</span>
+                            </div>
+                            <div class="usage-kpi">
+                                <span class="usage-kpi-label">Output Tokens</span>
+                                <strong class="usage-kpi-val" id="usageResponseTokens">0</strong>
+                                <span class="usage-kpi-sub" id="usageOutputSplit">Audio: 0 · Text: 0</span>
+                            </div>
+                            <div class="usage-kpi">
+                                <span class="usage-kpi-label">Estimated Cost</span>
+                                <strong class="usage-kpi-val" id="usageEstCost">$0.0000</strong>
+                                <span class="usage-kpi-sub">Flash Live ref. rates</span>
+                            </div>
+                        </div>
+
+                        <div class="table-container" style="margin-top:0.85rem; border:1px solid var(--border); border-radius:10px;">
+                            <table class="data-table" style="min-width:600px;">
+                                <thead>
+                                    <tr>
+                                        <th>Caller</th>
+                                        <th>Time</th>
+                                        <th>Turns</th>
+                                        <th>Input</th>
+                                        <th>Output</th>
+                                        <th>Total Tokens</th>
+                                        <th>Est. Cost</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="usage-calls-body">
+                                    <tr><td colspan="7" class="empty-state">Token usage will appear here automatically after your next Gemini Live phone call.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="section-toolbar" style="margin-top:1.25rem;">
                         <div>
                             <h2 class="section-title">Clinic Analytics</h2>
                             <p class="section-desc">Booking volume, doctor workload, peak hours, and patient channels.</p>
