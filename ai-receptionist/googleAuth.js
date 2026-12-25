@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { google } = require('googleapis');
+const cloudStorage = require('./cloudStorage');
 
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : null;
 const TOKEN_PATH = DATA_DIR ? path.join(DATA_DIR, 'token.json') : path.join(__dirname, 'token.json');
@@ -72,12 +73,31 @@ function getAuthClient() {
     return sharedClient;
 }
 
-// Persist freshly-exchanged tokens and hot-swap them onto the shared client.
-function saveToken(tokens) {
+// Persist freshly-exchanged tokens locally + in cloud KV and hot-swap onto shared client.
+function saveToken(tokens, { skipCloud = false } = {}) {
     if (DATA_DIR) fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(TOKEN_PATH, JSON.stringify(tokens, null, 2));
     getAuthClient().setCredentials(tokens);
     console.log('✅ Google token saved & hot-reloaded (no restart needed).');
+    if (!skipCloud && cloudStorage.isEnabled()) {
+        cloudStorage.saveGoogleToken(tokens)
+            .then(ok => { if (ok) console.log('☁️  Google token backed up to Cloudflare KV.'); })
+            .catch(() => {});
+    }
 }
 
-module.exports = { getAuthClient, saveToken, hasCredentials, SCOPES, TOKEN_PATH };
+async function hydrateTokenFromCloud() {
+    if (!cloudStorage.isEnabled()) return false;
+    try {
+        const tokens = await cloudStorage.loadGoogleToken();
+        if (!tokens || (!tokens.refresh_token && !tokens.access_token)) return false;
+        saveToken(tokens, { skipCloud: true });
+        console.log('☁️  Restored Google OAuth token from Cloudflare KV.');
+        return true;
+    } catch (err) {
+        console.warn('⚠️  Could not hydrate Google token from cloud:', err.message);
+        return false;
+    }
+}
+
+module.exports = { getAuthClient, saveToken, hydrateTokenFromCloud, hasCredentials, SCOPES, TOKEN_PATH };

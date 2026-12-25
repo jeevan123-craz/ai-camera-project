@@ -190,6 +190,7 @@ function upsertRecording(rec) {
             provider = COALESCE(excluded.provider, voice_recordings.provider),
             status = excluded.status,
             duration_sec = CASE WHEN excluded.duration_sec > 0 THEN excluded.duration_sec ELSE voice_recordings.duration_sec END,
+            audio_bytes = CASE WHEN excluded.audio_bytes > 0 THEN excluded.audio_bytes ELSE voice_recordings.audio_bytes END,
             transcript = COALESCE(excluded.transcript, voice_recordings.transcript)
     `).run(
         id,

@@ -28,6 +28,7 @@ const gmail = require('./gmail');
 const cronJobs = require('./cronJobs');
 const twilio = require('twilio');
 const storage = require('./storage');
+const cloudStorage = require('./cloudStorage');
 const { DualTrackPcmRecorder, verifyOpenlineSignature } = require('./callAudio');
 
 // Setup Twilio Client
@@ -335,9 +336,13 @@ async function fetchAndAttachTranscript(callId, recordingId, attempt = 1) {
             if (loggedTranscriptCalls.size > 200) loggedTranscriptCalls.clear();
             for (const line of lines.slice(0, 20)) {
                 if (!line?.text) continue;
-                const role = line.speaker === 'caller' ? 'user' : 'ai';
+                const role = (line.speaker || line.role) === 'caller' ? 'user' : 'ai';
                 addLog('OpenLine', role, line.text, callId);
             }
+        }
+        const updated = storage.getRecordingById(recordingId) || storage.getRecordingByCallId(callId);
+        if (updated && cloudStorage.isEnabled()) {
+            cloudStorage.uploadRecordingMeta(updated).catch(() => {});
         }
         refreshRecordingsCache();
         broadcastDashboardUpdate();
@@ -407,10 +412,22 @@ function recordCallAudio(callId, patientName, dialPhone, doctorName = 'MedGuard 
             try { fs.writeFileSync(wavFilePath, wavBuffer); } catch (_) {}
         }
 
-        storage.saveRecordingAudio(recordingId, wavBuffer, { durationSec, status: finalStatus });
+        const savedRec = storage.saveRecordingAudio(recordingId, wavBuffer, { durationSec, status: finalStatus });
         refreshRecordingsCache();
         console.log(`[CallRecorder] Saved call ${callId} (${pcmBytes} PCM bytes, ${durationSec}s, status=${finalStatus})`);
         broadcastDashboardUpdate();
+
+        // Persist permanently to Cloudflare KV so Render deploys/restarts never wipe call audio
+        if (cloudStorage.isEnabled() && savedRec) {
+            (async () => {
+                if (wavBuffer.length > 44) {
+                    const audioOk = await cloudStorage.uploadRecordingAudio(recordingId, wavBuffer);
+                    if (audioOk) console.log(`[CloudStorage] Backed up WAV for ${recordingId} (${wavBuffer.length} bytes)`);
+                }
+                const metaOk = await cloudStorage.uploadRecordingMeta(savedRec);
+                if (metaOk) console.log(`[CloudStorage] Backed up metadata for ${recordingId}`);
+            })().catch(() => {});
+        }
 
         // Fetch Gemini Live conversation transcript once OpenLine finishes persisting it
         setTimeout(() => void fetchAndAttachTranscript(callId, recordingId, 1), 1500).unref();
@@ -1326,7 +1343,7 @@ app.get('/api/recordings', adminAuth, (req, res) => {
     res.json(refreshRecordingsCache());
 });
 
-app.get('/api/recordings/:id/audio', adminAuth, (req, res) => {
+app.get('/api/recordings/:id/audio', adminAuth, async (req, res) => {
     const id = req.params.id;
     let audioBuf = null;
     const row = storage.getRecordingAudio(id);
@@ -1338,6 +1355,20 @@ app.get('/api/recordings/:id/audio', adminAuth, (req, res) => {
         if (fs.existsSync(diskPath)) {
             const diskBuf = fs.readFileSync(diskPath);
             if (diskBuf.length > 44) audioBuf = diskBuf;
+        }
+        if (!audioBuf && cloudStorage.isEnabled()) {
+            const cloudBuf = await cloudStorage.downloadRecordingAudio(id);
+            if (cloudBuf && cloudBuf.length > 44) {
+                audioBuf = cloudBuf;
+                const existing = storage.getRecordingById(id);
+                if (existing) {
+                    storage.saveRecordingAudio(id, cloudBuf, {
+                        durationSec: existing.durationSec,
+                        status: existing.status,
+                    });
+                }
+                try { fs.writeFileSync(diskPath, cloudBuf); } catch (_) {}
+            }
         }
     }
 
@@ -1559,12 +1590,42 @@ app.get('/health', (_req, res) => res.json({
         gemini: process.env.GEMINI_API_KEY ? 'configured' : 'missing_key',
         email: (fs.existsSync(googleAuth.TOKEN_PATH) || Boolean(process.env.GOOGLE_TOKEN_JSON)) ? 'configured' : 'needs_auth',
         phone: twilioClient ? 'twilio_configured' : 'openline_or_browser',
+        cloudStorage: cloudStorage.isEnabled() ? 'cloudflare_kv' : 'local_only',
     },
     at: new Date().toISOString(),
 }));
+
+async function hydrateFromCloudStorage() {
+    if (!cloudStorage.isEnabled()) return;
+    console.log('☁️  Cloudflare KV storage enabled — hydrating recordings & Google token...');
+    try {
+        const restoredToken = await googleAuth.hydrateTokenFromCloud();
+        if (restoredToken) {
+            refreshCalendarCache(true).catch(() => {});
+        }
+    } catch (_) {}
+    try {
+        const remoteRecordings = await cloudStorage.listRecordings();
+        let hydrated = 0;
+        for (const rec of remoteRecordings) {
+            if (!rec?.id) continue;
+            storage.upsertRecording(rec);
+            hydrated++;
+        }
+        if (hydrated > 0) {
+            refreshRecordingsCache();
+            broadcastDashboardUpdate();
+            console.log(`☁️  Hydrated ${hydrated} call recording(s) from Cloudflare KV.`);
+        }
+    } catch (err) {
+        console.warn('⚠️  Recording hydration failed:', err.message);
+    }
+}
+
 // ── Start WhatsApp and Server ──────────────────────────────────────────────
 whatsapp.start();
 cronJobs.startCronJobs(whatsapp);
+hydrateFromCloudStorage();
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
