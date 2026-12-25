@@ -3,368 +3,440 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Sign In — MedGuard AI</title>
+    <title>Admin Access — MedGuard AI</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        *, *::before, *::after {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+        :root {
+            --bg:           #0a0910;
+            --surface:      rgba(255, 255, 255, 0.038);
+            --surface-2:    rgba(10, 9, 16, 0.62);
+            --border:       rgba(255, 255, 255, 0.09);
+            --border-hi:    rgba(255, 255, 255, 0.17);
+
+            --text:         #efecf7;
+            --text-sub:     #a09ab3;
+            --text-muted:   #635d78;
+
+            --indigo:       #6366f1;
+            --indigo-light: #a5a6f6;
+            --indigo-dark:  #4338ca;
+            --indigo-glow:  rgba(99, 102, 241, 0.42);
+
+            --gold:         #e8c27a;
+            --gold-soft:    rgba(232, 194, 122, 0.1);
+            --gold-border:  rgba(232, 194, 122, 0.28);
+
+            --emerald:      #10b981;
+            --emerald-glow: rgba(16, 185, 129, 0.38);
+            --rose:         #fb7185;
+
+            --font-display: 'Fraunces', Georgia, serif;
+            --font-body:    'Outfit', system-ui, -apple-system, sans-serif;
+            --ease:         0.24s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
-        :root {
-            --navy: #0b1222;
-            --navy-2: #111c33;
-            --ink: #0f172a;
-            --ink-2: #334155;
-            --muted: #64748b;
-            --line: #e2e8f0;
-            --line-strong: #cbd5e1;
-            --primary: #0284c7;
-            --primary-dark: #0369a1;
-            --teal: #0d9488;
-            --emerald: #10b981;
-            --rose: #e11d48;
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
         }
 
         html, body {
             min-height: 100%;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: var(--navy);
-            color: var(--ink);
+            font-family: var(--font-body);
+            background: var(--bg);
+            color: var(--text);
             -webkit-font-smoothing: antialiased;
+            overflow-x: hidden;
         }
 
-        .auth-layout {
-            min-height: 100dvh;
-            display: grid;
-            grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-        }
-
-        /* ── Left Showcase Panel ── */
-        .showcase-panel {
-            position: relative;
-            overflow: hidden;
-            background:
-                radial-gradient(circle at 12% 14%, rgba(14, 165, 233, 0.22), transparent 44%),
-                radial-gradient(circle at 86% 84%, rgba(13, 148, 136, 0.2), transparent 46%),
-                linear-gradient(155deg, #09101f 0%, #0f1b33 55%, #0a1426 100%);
-            color: #f8fafc;
-            padding: clamp(2rem, 4.5vw, 4rem);
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            border-right: 1px solid rgba(148, 163, 184, 0.14);
-        }
-
-        /* Crisp architectural dot-grid backdrop (pure CSS gradient, zero GPU blur cost) */
-        .showcase-panel::before {
-            content: '';
-            position: absolute;
+        /* ── Ambient Obsidian Aurora Backdrop (matches MedGuard Receptionist) ── */
+        .aurora {
+            position: fixed;
             inset: 0;
-            background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
-            background-size: 26px 26px;
-            mask-image: radial-gradient(circle at 30% 40%, #000 15%, transparent 78%);
-            -webkit-mask-image: radial-gradient(circle at 30% 40%, #000 15%, transparent 78%);
+            z-index: 0;
+            overflow: hidden;
             pointer-events: none;
         }
 
-        .showcase-top,
-        .showcase-mid,
-        .showcase-foot {
-            position: relative;
-            z-index: 1;
+        .aurora-blob {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(95px);
+            opacity: 0.55;
+            will-change: transform;
         }
 
-        .brand-row {
+        .aurora-1 {
+            width: 48vw;
+            height: 48vw;
+            top: -16vw;
+            left: -8vw;
+            background: radial-gradient(circle at 35% 35%, rgba(99, 102, 241, 0.58), transparent 68%);
+            animation: drift-1 22s ease-in-out infinite;
+        }
+
+        .aurora-2 {
+            width: 42vw;
+            height: 42vw;
+            top: -10vw;
+            right: -12vw;
+            background: radial-gradient(circle at 55% 40%, rgba(232, 194, 122, 0.34), transparent 66%);
+            animation: drift-2 27s ease-in-out infinite;
+        }
+
+        .aurora-3 {
+            width: 44vw;
+            height: 44vw;
+            bottom: -18vw;
+            right: 10vw;
+            background: radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.26), transparent 68%);
+            animation: drift-3 30s ease-in-out infinite;
+        }
+
+        @keyframes drift-1 {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50%      { transform: translate(6vw, 5vw) scale(1.12); }
+        }
+        @keyframes drift-2 {
+            0%, 100% { transform: translate(0, 0) scale(1.06); }
+            50%      { transform: translate(-5vw, 6vw) scale(0.92); }
+        }
+        @keyframes drift-3 {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50%      { transform: translate(-7vw, -5vw) scale(1.14); }
+        }
+
+        /* Subtle radial architectural vignette & fine starlight grid */
+        .bg-grid {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image: radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
+            background-size: 32px 32px;
+            mask-image: radial-gradient(circle at 50% 48%, #000 10%, transparent 72%);
+            -webkit-mask-image: radial-gradient(circle at 50% 48%, #000 10%, transparent 72%);
+        }
+
+        /* ── Page Shell ── */
+        .page-shell {
+            position: relative;
+            z-index: 2;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            padding: 1.5rem clamp(1.25rem, 4vw, 3rem) 2rem;
+        }
+
+        /* ── Minimal Top Bar ── */
+        .top-bar {
+            width: 100%;
+            max-width: 1120px;
+            margin: 0 auto;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 1rem;
-            flex-wrap: wrap;
         }
 
-        .brand-mark {
-            display: flex;
-            align-items: center;
-            gap: 0.8rem;
-        }
-
-        .brand-badge {
-            width: 44px;
-            height: 44px;
-            border-radius: 12px;
-            background: linear-gradient(135deg, #0ea5e9 0%, #0d9488 100%);
-            display: grid;
-            place-items: center;
-            color: #ffffff;
-            box-shadow: 0 10px 26px rgba(14, 165, 233, 0.35);
-        }
-
-        .brand-name {
-            font-size: 1.15rem;
-            font-weight: 800;
-            letter-spacing: -0.02em;
-            color: #ffffff;
-        }
-
-        .brand-name span {
-            color: #38bdf8;
-        }
-
-        .brand-sub {
-            display: block;
-            font-size: 0.7rem;
-            font-weight: 600;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-            color: #94a3b8;
-            margin-top: 2px;
-        }
-
-        .live-status-pill {
+        .brand-link {
             display: inline-flex;
             align-items: center;
-            gap: 0.45rem;
-            padding: 0.36rem 0.78rem;
-            border-radius: 999px;
-            background: rgba(16, 185, 129, 0.12);
-            border: 1px solid rgba(52, 211, 153, 0.28);
-            color: #6ee7b7;
-            font-size: 0.72rem;
-            font-weight: 600;
+            gap: 0.75rem;
+            text-decoration: none;
+            color: var(--text);
         }
 
-        .status-dot {
+        .brand-orb {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            background: radial-gradient(circle at 35% 30%, rgba(99, 102, 241, 0.38), rgba(99, 102, 241, 0.05) 72%);
+            border: 1px solid rgba(165, 166, 246, 0.32);
+            box-shadow: 0 0 22px rgba(99, 102, 241, 0.25);
+        }
+
+        .brand-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--indigo-light);
+            box-shadow: 0 0 14px var(--indigo);
+            animation: soft-pulse 2.6s ease-in-out infinite;
+        }
+
+        @keyframes soft-pulse {
+            0%, 100% { transform: scale(1); opacity: 0.9; }
+            50%      { transform: scale(1.28); opacity: 1; }
+        }
+
+        .brand-title {
+            font-family: var(--font-display);
+            font-size: 1.3rem;
+            font-weight: 600;
+            letter-spacing: 0.15px;
+        }
+
+        .brand-title span {
+            color: var(--indigo-light);
+            font-style: italic;
+            font-weight: 500;
+        }
+
+        .top-pills {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.48rem;
+            padding: 0.38rem 0.85rem;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.036);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            font-size: 0.78rem;
+            color: var(--text-sub);
+        }
+
+        .live-dot {
             width: 7px;
             height: 7px;
             border-radius: 50%;
-            background: #10b981;
-            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+            background: var(--emerald);
+            box-shadow: 0 0 9px var(--emerald-glow);
         }
 
-        .showcase-mid {
-            margin: 2.5rem 0;
-            max-width: 540px;
+        .gold-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.38rem 0.82rem;
+            border-radius: 999px;
+            background: var(--gold-soft);
+            border: 1px solid var(--gold-border);
+            color: var(--gold);
+            font-size: 0.75rem;
+            font-weight: 500;
+            letter-spacing: 0.25px;
         }
 
-        .kicker {
-            display: inline-block;
-            font-size: 0.72rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.12em;
-            color: #38bdf8;
-            margin-bottom: 0.85rem;
-        }
-
-        .hero-heading {
-            font-size: clamp(1.9rem, 3.2vw, 2.75rem);
-            font-weight: 800;
-            line-height: 1.12;
-            letter-spacing: -0.035em;
-            color: #ffffff;
-            margin-bottom: 0.9rem;
-        }
-
-        .hero-heading span {
-            background: linear-gradient(90deg, #38bdf8, #2dd4bf);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        .hero-copy {
-            font-size: 0.95rem;
-            line-height: 1.6;
-            color: #94a3b8;
-            margin-bottom: 1.85rem;
-        }
-
-        .feature-list {
-            display: grid;
-            gap: 0.8rem;
-        }
-
-        .feature-item {
-            display: flex;
-            align-items: flex-start;
-            gap: 0.85rem;
-            padding: 0.9rem 1rem;
-            border-radius: 12px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(148, 163, 184, 0.14);
-        }
-
-        .feature-icon {
-            width: 36px;
-            height: 36px;
-            border-radius: 9px;
-            background: rgba(14, 165, 233, 0.14);
-            border: 1px solid rgba(56, 189, 248, 0.25);
-            color: #38bdf8;
+        /* ── Centered Luxury Glass Card ── */
+        .center-stage {
+            flex: 1;
             display: grid;
             place-items: center;
-            flex-shrink: 0;
+            padding: 2rem 0 1.25rem;
         }
 
-        .feature-item.teal .feature-icon {
-            background: rgba(20, 184, 166, 0.14);
-            border-color: rgba(45, 212, 191, 0.28);
-            color: #2dd4bf;
-        }
-
-        .feature-item.indigo .feature-icon {
-            background: rgba(99, 102, 241, 0.16);
-            border-color: rgba(129, 140, 248, 0.3);
-            color: #a5b4fc;
-        }
-
-        .feature-title {
-            font-size: 0.86rem;
-            font-weight: 700;
-            color: #f1f5f9;
-            margin-bottom: 2px;
-        }
-
-        .feature-desc {
-            font-size: 0.78rem;
-            color: #94a3b8;
-            line-height: 1.45;
-        }
-
-        .showcase-foot {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 1rem;
-            flex-wrap: wrap;
-            padding-top: 1.25rem;
-            border-top: 1px solid rgba(148, 163, 184, 0.14);
-            font-size: 0.75rem;
-            color: #64748b;
-        }
-
-        .telemetry-chips {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            flex-wrap: wrap;
-        }
-
-        .telemetry-chip {
-            padding: 0.25rem 0.6rem;
-            border-radius: 6px;
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(148, 163, 184, 0.14);
-            color: #cbd5e1;
-            font-size: 0.72rem;
-            font-weight: 600;
-        }
-
-        /* ── Right Auth Panel ── */
-        .auth-panel {
-            background: #f8fafc;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: clamp(1.5rem, 4vw, 3rem);
-        }
-
-        .login-card {
+        .glass-card {
+            --mx: 50%;
+            --my: 0%;
+            position: relative;
             width: 100%;
-            max-width: 420px;
-            background: #ffffff;
-            border: 1px solid var(--line);
-            border-radius: 18px;
-            padding: 2.25rem 2rem;
-            box-shadow: 0 18px 45px rgba(15, 23, 42, 0.07);
+            max-width: 438px;
+            border-radius: 26px;
+            padding: 2.6rem 2.25rem 2.1rem;
+            background: linear-gradient(165deg, rgba(255, 255, 255, 0.062) 0%, rgba(255, 255, 255, 0.022) 100%);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(28px) saturate(140%);
+            -webkit-backdrop-filter: blur(28px) saturate(140%);
+            box-shadow:
+                0 32px 80px -24px rgba(0, 0, 0, 0.78),
+                0 0 0 1px rgba(255, 255, 255, 0.03) inset,
+                0 1px 0 0 rgba(255, 255, 255, 0.16) inset;
+            overflow: hidden;
+            animation: card-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
 
-        .login-card.shake {
-            animation: cardShake 0.34s ease;
+        /* Pointer-tracking soft specular sheen */
+        .glass-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            background: radial-gradient(360px circle at var(--mx) var(--my), rgba(165, 166, 246, 0.13), transparent 60%);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.35s ease;
         }
 
-        @keyframes cardShake {
+        .glass-card:hover::before {
+            opacity: 1;
+        }
+
+        /* Delicate gold-indigo top hairline accent */
+        .glass-card::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 16%;
+            right: 16%;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(232, 194, 122, 0.65), rgba(165, 166, 246, 0.75), transparent);
+            pointer-events: none;
+        }
+
+        @keyframes card-rise {
+            from { opacity: 0; transform: translateY(18px) scale(0.985); }
+            to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .glass-card.shake {
+            animation: card-shake 0.36s ease;
+        }
+
+        @keyframes card-shake {
             0%, 100% { transform: translateX(0); }
-            20% { transform: translateX(-7px); }
-            45% { transform: translateX(6px); }
+            20% { transform: translateX(-8px); }
+            45% { transform: translateX(7px); }
             70% { transform: translateX(-4px); }
             85% { transform: translateX(3px); }
         }
 
-        .security-tag {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4rem;
-            padding: 0.28rem 0.65rem;
-            border-radius: 999px;
-            background: #e0f2fe;
-            color: #0369a1;
+        /* ── Card Emblem & Editorial Header ── */
+        .card-head {
+            text-align: center;
+            margin-bottom: 2rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .emblem-wrap {
+            position: relative;
+            width: 72px;
+            height: 72px;
+            margin: 0 auto 1.25rem;
+            display: grid;
+            place-items: center;
+        }
+
+        .emblem-ring {
+            position: absolute;
+            inset: -5px;
+            border-radius: 50%;
+            border: 1px solid rgba(232, 194, 122, 0.28);
+            animation: halo-breathe 4.5s ease-in-out infinite;
+        }
+
+        .emblem-ring-2 {
+            position: absolute;
+            inset: -13px;
+            border-radius: 50%;
+            border: 1px solid rgba(99, 102, 241, 0.16);
+            animation: halo-breathe 4.5s ease-in-out 0.9s infinite;
+        }
+
+        @keyframes halo-breathe {
+            0%, 100% { transform: scale(1); opacity: 0.45; }
+            50%      { transform: scale(1.07); opacity: 0.9; }
+        }
+
+        .emblem-core {
+            width: 64px;
+            height: 64px;
+            border-radius: 20px;
+            background: linear-gradient(145deg, rgba(99, 102, 241, 0.3), rgba(67, 56, 202, 0.16));
+            border: 1px solid rgba(165, 166, 246, 0.35);
+            box-shadow: 0 0 36px rgba(99, 102, 241, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+            display: grid;
+            place-items: center;
+            color: #f5f3ff;
+        }
+
+        .eyebrow {
             font-size: 0.7rem;
-            font-weight: 700;
+            font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: 0.06em;
-            margin-bottom: 0.9rem;
+            letter-spacing: 0.18em;
+            color: var(--gold);
+            margin-bottom: 0.5rem;
         }
 
         .card-title {
-            font-size: 1.55rem;
-            font-weight: 800;
-            letter-spacing: -0.03em;
-            color: var(--ink);
-            margin-bottom: 0.35rem;
+            font-family: var(--font-display);
+            font-size: 2rem;
+            font-weight: 500;
+            line-height: 1.15;
+            letter-spacing: -0.015em;
+            color: var(--text);
+            margin-bottom: 0.45rem;
+        }
+
+        .card-title em {
+            font-style: italic;
+            font-weight: 400;
+            background: linear-gradient(110deg, #c7c8ff 0%, #e8c27a 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
         }
 
         .card-sub {
-            font-size: 0.87rem;
-            color: var(--muted);
+            font-size: 0.88rem;
+            color: var(--text-sub);
             line-height: 1.5;
-            margin-bottom: 1.6rem;
         }
 
+        /* ── Error Alert ── */
         .error-msg {
             display: none;
             align-items: center;
             gap: 0.55rem;
-            background: #fff1f2;
-            border: 1px solid #fecdd3;
-            color: #be123c;
-            padding: 0.72rem 0.9rem;
-            border-radius: 10px;
-            font-size: 0.82rem;
-            font-weight: 600;
-            margin-bottom: 1.15rem;
+            padding: 0.76rem 0.95rem;
+            border-radius: 12px;
+            background: rgba(244, 63, 94, 0.12);
+            border: 1px solid rgba(251, 113, 133, 0.32);
+            color: #fda4af;
+            font-size: 0.83rem;
+            font-weight: 500;
+            margin-bottom: 1.2rem;
+            position: relative;
+            z-index: 1;
         }
 
         .error-msg.visible {
             display: flex;
         }
 
+        /* ── Form Controls ── */
+        form {
+            position: relative;
+            z-index: 1;
+        }
+
         .form-group {
-            margin-bottom: 1.1rem;
+            margin-bottom: 1.15rem;
         }
 
         .label-row {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 0.4rem;
+            margin-bottom: 0.45rem;
         }
 
         .form-label {
-            font-size: 0.76rem;
-            font-weight: 700;
-            color: var(--ink-2);
-            letter-spacing: 0.02em;
+            font-size: 0.74rem;
+            font-weight: 600;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: var(--text-sub);
         }
 
         .caps-hint {
             display: none;
-            font-size: 0.7rem;
-            font-weight: 700;
-            color: #d97706;
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--gold);
         }
 
         .caps-hint.visible {
@@ -379,81 +451,113 @@
 
         .input-icon {
             position: absolute;
-            left: 0.85rem;
-            color: #94a3b8;
-            pointer-events: none;
+            left: 0.95rem;
+            color: var(--text-muted);
             display: grid;
             place-items: center;
+            pointer-events: none;
+            transition: color var(--ease);
         }
 
         .form-input {
             width: 100%;
-            height: 46px;
-            padding: 0 0.95rem 0 2.65rem;
-            border: 1.5px solid var(--line-strong);
-            border-radius: 10px;
-            background: #f8fafc;
-            color: var(--ink);
-            font-family: inherit;
-            font-size: 0.93rem;
-            font-weight: 500;
+            height: 49px;
+            padding: 0 1rem 0 2.85rem;
+            border-radius: 13px;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--text);
+            font-family: var(--font-body);
+            font-size: 0.95rem;
+            font-weight: 400;
             outline: none;
-            transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+            transition: border-color var(--ease), box-shadow var(--ease), background-color var(--ease);
+        }
+
+        .form-input::placeholder {
+            color: var(--text-muted);
+        }
+
+        .form-input:hover {
+            border-color: var(--border-hi);
         }
 
         .form-input:focus {
-            background: #ffffff;
-            border-color: var(--primary);
-            box-shadow: 0 0 0 3.5px rgba(2, 132, 199, 0.14);
+            background: rgba(14, 13, 24, 0.85);
+            border-color: rgba(129, 140, 248, 0.7);
+            box-shadow: 0 0 0 3.5px rgba(99, 102, 241, 0.2), 0 0 24px -6px rgba(99, 102, 241, 0.38);
+        }
+
+        .input-shell:focus-within .input-icon {
+            color: var(--indigo-light);
         }
 
         .pw-input {
-            padding-right: 3rem;
+            padding-right: 3.1rem;
         }
 
         .toggle-pw {
             position: absolute;
             right: 0.55rem;
-            width: 34px;
-            height: 34px;
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
             border: none;
             background: transparent;
-            color: #64748b;
-            border-radius: 8px;
+            color: var(--text-muted);
             cursor: pointer;
             display: grid;
             place-items: center;
-            transition: background-color 0.15s ease, color 0.15s ease;
+            transition: background-color var(--ease), color var(--ease);
         }
 
         .toggle-pw:hover {
-            background: #e2e8f0;
-            color: var(--ink);
+            background: rgba(255, 255, 255, 0.07);
+            color: var(--text);
         }
 
+        /* ── Luminous Primary CTA with Shine Sweep ── */
         .login-btn {
+            position: relative;
+            overflow: hidden;
             width: 100%;
-            height: 48px;
-            margin-top: 0.65rem;
-            border: none;
-            border-radius: 10px;
-            background: linear-gradient(135deg, #0284c7 0%, #0d9488 100%);
+            height: 50px;
+            margin-top: 0.6rem;
+            border: 1px solid rgba(165, 166, 246, 0.35);
+            border-radius: 13px;
+            background: linear-gradient(135deg, #6366f1 0%, #4f46e5 52%, #4338ca 100%);
             color: #ffffff;
-            font-family: inherit;
-            font-size: 0.94rem;
-            font-weight: 700;
+            font-family: var(--font-body);
+            font-size: 0.95rem;
+            font-weight: 600;
+            letter-spacing: 0.2px;
             cursor: pointer;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 0.5rem;
-            box-shadow: 0 10px 22px rgba(2, 132, 199, 0.24);
-            transition: transform 0.12s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+            gap: 0.55rem;
+            box-shadow: 0 12px 32px -8px var(--indigo-glow), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+            transition: transform var(--ease), box-shadow var(--ease), filter var(--ease);
+        }
+
+        .login-btn .btn-shine {
+            position: absolute;
+            top: 0;
+            left: -120%;
+            width: 70%;
+            height: 100%;
+            background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.22) 50%, transparent 80%);
+            transition: left 0.65s ease;
+            pointer-events: none;
         }
 
         .login-btn:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 14px 26px rgba(2, 132, 199, 0.3);
+            transform: translateY(-1.5px);
+            box-shadow: 0 18px 40px -8px rgba(99, 102, 241, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+        }
+
+        .login-btn:hover .btn-shine {
+            left: 140%;
         }
 
         .login-btn:active {
@@ -467,14 +571,15 @@
         }
 
         .login-btn.success {
-            background: #059669;
-            box-shadow: 0 10px 22px rgba(5, 150, 105, 0.28);
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            border-color: rgba(110, 231, 183, 0.4);
+            box-shadow: 0 14px 34px -8px var(--emerald-glow);
         }
 
         .spinner {
             width: 16px;
             height: 16px;
-            border: 2px solid rgba(255, 255, 255, 0.35);
+            border: 2px solid rgba(255, 255, 255, 0.3);
             border-top-color: #ffffff;
             border-radius: 50%;
             animation: spin 0.7s linear infinite;
@@ -489,156 +594,103 @@
             to { transform: rotate(360deg); }
         }
 
+        /* ── Card Footer ── */
         .card-footer {
-            margin-top: 1.5rem;
-            padding-top: 1.1rem;
-            border-top: 1px solid #f1f5f9;
+            margin-top: 1.6rem;
+            padding-top: 1.15rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.075);
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 0.75rem;
             font-size: 0.78rem;
-            color: var(--muted);
+            color: var(--text-muted);
+            position: relative;
+            z-index: 1;
         }
 
-        .back-link {
+        .footer-back {
             display: inline-flex;
             align-items: center;
             gap: 0.35rem;
-            color: var(--primary-dark);
+            color: var(--indigo-light);
             text-decoration: none;
-            font-weight: 600;
+            font-weight: 500;
+            transition: color var(--ease);
         }
 
-        .back-link:hover {
-            text-decoration: underline;
+        .footer-back:hover {
+            color: #ffffff;
         }
 
-        .mobile-brand {
-            display: none;
-            align-items: center;
-            gap: 0.7rem;
-            margin-bottom: 1.35rem;
+        /* ── Bottom Subtle Strip ── */
+        .bottom-note {
+            text-align: center;
+            font-size: 0.74rem;
+            color: var(--text-muted);
+            letter-spacing: 0.3px;
         }
 
-        /* Responsive */
-        @media (max-width: 920px) {
-            .auth-layout {
-                grid-template-columns: 1fr;
+        .bottom-note span {
+            color: var(--text-sub);
+        }
+
+        @media (max-width: 560px) {
+            .gold-pill { display: none; }
+            .glass-card {
+                padding: 2.1rem 1.45rem 1.75rem;
+                border-radius: 22px;
             }
-            .showcase-panel {
-                display: none;
-            }
-            .auth-panel {
-                min-height: 100dvh;
-                background:
-                    radial-gradient(circle at 18% 12%, rgba(14, 165, 233, 0.2), transparent 45%),
-                    radial-gradient(circle at 82% 88%, rgba(13, 148, 136, 0.18), transparent 45%),
-                    #0b1222;
-            }
-            .mobile-brand {
-                display: flex;
+            .card-title { font-size: 1.72rem; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .aurora-blob, .emblem-ring, .emblem-ring-2, .brand-dot {
+                animation: none !important;
             }
         }
     </style>
 </head>
 <body>
-    <div class="auth-layout">
-        <!-- Left Clinical Command Showcase -->
-        <section class="showcase-panel" aria-label="MedGuard AI Overview">
-            <div class="showcase-top">
-                <div class="brand-row">
-                    <div class="brand-mark">
-                        <div class="brand-badge" aria-hidden="true">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"></path>
-                                <path d="M12 7v10M7 12h10"></path>
+    <div class="aurora" aria-hidden="true">
+        <span class="aurora-blob aurora-1"></span>
+        <span class="aurora-blob aurora-2"></span>
+        <span class="aurora-blob aurora-3"></span>
+    </div>
+    <div class="bg-grid" aria-hidden="true"></div>
+
+    <div class="page-shell">
+        <header class="top-bar">
+            <a href="/" class="brand-link">
+                <span class="brand-orb" aria-hidden="true"><span class="brand-dot"></span></span>
+                <span class="brand-title">MedGuard <span>AI</span></span>
+            </a>
+            <div class="top-pills">
+                <div class="status-pill">
+                    <span class="live-dot"></span>
+                    <span id="liveHealthText">System Online</span>
+                </div>
+                <span class="gold-pill" id="cloudPill">Admin Portal</span>
+            </div>
+        </header>
+
+        <main class="center-stage">
+            <div class="glass-card" id="loginCard">
+                <div class="card-head">
+                    <div class="emblem-wrap" aria-hidden="true">
+                        <span class="emblem-ring"></span>
+                        <span class="emblem-ring-2"></span>
+                        <div class="emblem-core">
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                                <path d="M12 8v6M9 11h6"/>
                             </svg>
                         </div>
-                        <div>
-                            <div class="brand-name">MedGuard <span>AI</span></div>
-                            <span class="brand-sub">Clinical Operations Portal</span>
-                        </div>
                     </div>
-                    <div class="live-status-pill" id="liveHealthPill">
-                        <span class="status-dot"></span>
-                        <span id="liveHealthText">Checking server…</span>
-                    </div>
+                    <div class="eyebrow">MedGuard Health Clinic</div>
+                    <h1 class="card-title">Admin <em>Access</em></h1>
+                    <p class="card-sub">Unlock live SIM calling, recordings &amp; clinic schedules.</p>
                 </div>
-            </div>
-
-            <div class="showcase-mid">
-                <span class="kicker">Autonomous Clinic Telephony</span>
-                <h1 class="hero-heading">Real-time <span>Voice &amp; Scheduling</span> Command Center</h1>
-                <p class="hero-copy">
-                    Manage incoming &amp; outbound cellular AI calls, switch live between Gemini Live and manual microphone takeover, listen to archived recordings, and control clinic bookings from one fast workspace.
-                </p>
-
-                <div class="feature-list">
-                    <div class="feature-item">
-                        <div class="feature-icon" aria-hidden="true">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                        </div>
-                        <div>
-                            <div class="feature-title">SIM Dialer + Live Manual Takeover</div>
-                            <div class="feature-desc">Place cellular calls directly from your browser and flip smoothly between Gemini Live AI and your own mic.</div>
-                        </div>
-                    </div>
-
-                    <div class="feature-item teal">
-                        <div class="feature-icon" aria-hidden="true">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8"/></svg>
-                        </div>
-                        <div>
-                            <div class="feature-title">Permanent Cloud Call Audio &amp; Transcripts</div>
-                            <div class="feature-desc">Dual-channel 16 kHz WAV recordings and color-coded English/Tamil transcripts archived on Cloudflare KV.</div>
-                        </div>
-                    </div>
-
-                    <div class="feature-item indigo">
-                        <div class="feature-icon" aria-hidden="true">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                        </div>
-                        <div>
-                            <div class="feature-title">Live Google Calendar, Sheets &amp; Gmail Sync</div>
-                            <div class="feature-desc">Natural-language voice bookings write straight to clinic calendars with automated email confirmations.</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="showcase-foot">
-                <span>MedGuard Health Clinic · Authorized Staff Only</span>
-                <div class="telemetry-chips" id="telemetryChips">
-                    <span class="telemetry-chip">HTTP-Only Cookie Auth</span>
-                    <span class="telemetry-chip" id="cloudChip">Cloud KV Sync</span>
-                </div>
-            </div>
-        </section>
-
-        <!-- Right Login Form Panel -->
-        <main class="auth-panel">
-            <div class="login-card" id="loginCard">
-                <div class="mobile-brand">
-                    <div class="brand-badge" style="width:38px;height:38px;" aria-hidden="true">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"></path>
-                            <path d="M12 7v10M7 12h10"></path>
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="brand-name" style="color:#0f172a;">MedGuard <span>AI</span></div>
-                        <span class="brand-sub" style="color:#64748b;">Admin Portal</span>
-                    </div>
-                </div>
-
-                <div class="security-tag">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                    <span>Protected Workspace</span>
-                </div>
-
-                <h2 class="card-title">Welcome back</h2>
-                <p class="card-sub">Sign in with your administrator credentials to unlock the clinic dashboard and live phone controls.</p>
 
                 <div id="errorMsg" class="error-msg" role="alert">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
@@ -652,7 +704,7 @@
                         </div>
                         <div class="input-shell">
                             <span class="input-icon" aria-hidden="true">
-                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                             </span>
                             <input type="text" id="username" class="form-input" value="admin" autocomplete="username" required>
                         </div>
@@ -660,46 +712,58 @@
 
                     <div class="form-group">
                         <div class="label-row">
-                            <label class="form-label" for="password">Admin Password</label>
-                            <span class="caps-hint" id="capsHint">Caps Lock is ON</span>
+                            <label class="form-label" for="password">Password</label>
+                            <span class="caps-hint" id="capsHint">Caps Lock is on</span>
                         </div>
                         <div class="input-shell">
                             <span class="input-icon" aria-hidden="true">
-                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                             </span>
-                            <input type="password" id="password" class="form-input pw-input" placeholder="Enter your password" autocomplete="current-password" required autofocus>
+                            <input type="password" id="password" class="form-input pw-input" placeholder="Enter admin password" autocomplete="current-password" required autofocus>
                             <button type="button" class="toggle-pw" id="togglePwBtn" aria-label="Show password" title="Show or hide password">
-                                <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                             </button>
                         </div>
                     </div>
 
                     <button type="submit" class="login-btn" id="loginBtn">
+                        <span class="btn-shine" aria-hidden="true"></span>
                         <span class="spinner" aria-hidden="true"></span>
-                        <span id="loginBtnText">Unlock Admin Portal</span>
-                        <svg id="loginArrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                        <span id="loginBtnText">Unlock Dashboard</span>
+                        <svg id="loginArrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
                     </button>
                 </form>
 
                 <div class="card-footer">
-                    <span>24-hour encrypted session</span>
-                    <a href="/" class="back-link">
-                        <span>Web Receptionist</span>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+                    <span>Encrypted 24h session</span>
+                    <a href="/" class="footer-back">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                        <span>Receptionist</span>
                     </a>
                 </div>
             </div>
         </main>
+
+        <footer class="bottom-note">
+            Protected workspace · <span>Gemini Live SIM Gateway</span> &amp; <span>Cloudflare KV</span>
+        </footer>
     </div>
 
     <script>
+        const card = document.getElementById('loginCard');
         const pwInput = document.getElementById('password');
         const togglePwBtn = document.getElementById('togglePwBtn');
         const eyeIcon = document.getElementById('eyeIcon');
         const capsHint = document.getElementById('capsHint');
-        const loginCard = document.getElementById('loginCard');
 
-        // Show / Hide password with crisp eye toggle
+        // Subtle pointer-follow specular glass sheen
+        card.addEventListener('pointermove', (e) => {
+            const rect = card.getBoundingClientRect();
+            card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+            card.style.setProperty('--my', `${e.clientY - rect.top}px`);
+        });
+
+        // Password show / hide toggle
         togglePwBtn.addEventListener('click', () => {
             const show = pwInput.type === 'password';
             pwInput.type = show ? 'text' : 'password';
@@ -709,32 +773,25 @@
                 : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
         });
 
-        // Caps Lock detection
+        // Caps Lock hint
         const checkCaps = (e) => {
-            if (e.getModifierState) {
-                capsHint.classList.toggle('visible', e.getModifierState('CapsLock'));
-            }
+            if (e.getModifierState) capsHint.classList.toggle('visible', e.getModifierState('CapsLock'));
         };
         pwInput.addEventListener('keyup', checkCaps);
         pwInput.addEventListener('keydown', checkCaps);
 
-        // Live server health badge
+        // Live server health status
         fetch('/health')
             .then(r => r.json())
             .then(h => {
-                const text = document.getElementById('liveHealthText');
-                const chip = document.getElementById('cloudChip');
-                if (text) text.textContent = h.status === 'ok' ? 'System Online' : 'Server Ready';
-                if (chip && h.services?.cloudStorage === 'cloudflare_kv') {
-                    chip.textContent = 'Cloudflare KV Active';
-                }
+                const txt = document.getElementById('liveHealthText');
+                const pill = document.getElementById('cloudPill');
+                if (txt) txt.textContent = h.status === 'ok' ? 'System Online' : 'Ready';
+                if (pill && h.services?.cloudStorage === 'cloudflare_kv') pill.textContent = 'Cloud KV Active';
             })
-            .catch(() => {
-                const text = document.getElementById('liveHealthText');
-                if (text) text.textContent = 'Portal Ready';
-            });
+            .catch(() => {});
 
-        // Submit login
+        // Sign in
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('loginBtn');
@@ -755,7 +812,7 @@
 
             btn.disabled = true;
             btn.classList.add('loading');
-            btnText.textContent = 'Verifying…';
+            btnText.textContent = 'Authenticating…';
             arrow.style.display = 'none';
             errorBox.classList.remove('visible');
 
@@ -766,24 +823,23 @@
                     body: JSON.stringify({ username, password }),
                 });
                 const data = await res.json();
-
                 if (res.ok && data.success) {
                     btn.classList.remove('loading');
                     btn.classList.add('success');
-                    btnText.textContent = 'Unlocked — Redirecting…';
-                    setTimeout(() => { window.location.href = '/admin.html'; }, 260);
+                    btnText.textContent = 'Welcome back…';
+                    setTimeout(() => { window.location.href = '/admin.html'; }, 240);
                 } else {
                     throw new Error(data.error || 'Invalid username or password');
                 }
             } catch (err) {
                 errorText.textContent = err.message;
                 errorBox.classList.add('visible');
-                loginCard.classList.remove('shake');
-                void loginCard.offsetWidth;
-                loginCard.classList.add('shake');
+                card.classList.remove('shake');
+                void card.offsetWidth;
+                card.classList.add('shake');
                 btn.disabled = false;
                 btn.classList.remove('loading');
-                btnText.textContent = 'Unlock Admin Portal';
+                btnText.textContent = 'Unlock Dashboard';
                 arrow.style.display = '';
                 pwInput.select();
             }
