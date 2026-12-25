@@ -1,31 +1,45 @@
 /* ════════════════════════════════════════════════
    MedGuard Admin Dashboard — admin.js
-   Now with WebSocket live logs + SIM Telephony Voice Gateway
+   Zero-lag diffed rendering, preserved audio playback,
+   tabbed sections, and live WebSocket updates
    ════════════════════════════════════════════════ */
 
 'use strict';
 
 let allLogs = [];
+let allAppointments = [];
+let allRecordings = [];
 let currentFilter = 'all';
+let activeSection = 'recordings';
 let lastSeenLogKey = null;
 
-// ════════════════════════════════════════════════
-// Notification sound (synthesized, no audio files — same approach as public/app.js)
-// ════════════════════════════════════════════════
-const adminAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+// Fingerprints to skip redundant DOM rebuilds
+let lastAppointmentsSig = '';
+let lastRecordingsSig = '';
+let lastLogsSig = '';
+let analyticsData = null;
 
+// ════════════════════════════════════════════════
+// Notification sound (lazy AudioContext — avoids autoplay overhead)
+// ════════════════════════════════════════════════
+let adminAudioCtx = null;
 function playAdminNotifySound() {
     try {
+        if (!adminAudioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            adminAudioCtx = new Ctx();
+        }
         if (adminAudioCtx.state === 'suspended') adminAudioCtx.resume();
         const freqs = [659.25, 987.77];
-        const durs  = [0.09, 0.14];
+        const durs = [0.08, 0.12];
         let time = adminAudioCtx.currentTime;
         freqs.forEach((freq, i) => {
             const osc = adminAudioCtx.createOscillator();
             const gain = adminAudioCtx.createGain();
             osc.type = 'sine';
             osc.frequency.setValueAtTime(freq, time);
-            gain.gain.setValueAtTime(0.14, time);
+            gain.gain.setValueAtTime(0.12, time);
             gain.gain.exponentialRampToValueAtTime(0.004, time + durs[i]);
             osc.connect(gain);
             gain.connect(adminAudioCtx.destination);
@@ -33,236 +47,176 @@ function playAdminNotifySound() {
             osc.stop(time + durs[i]);
             time += durs[i] * 0.85;
         });
-    } catch (e) { console.error('Notify sound failed:', e); }
+    } catch (_) {}
 }
 
 // ════════════════════════════════════════════════
-// Toast notifications (replaces blocking alert() popups)
+// Toast notifications
 // ════════════════════════════════════════════════
 function showToast(message, type = 'info') {
     let container = document.getElementById('toastContainer');
     if (!container) {
         container = document.createElement('div');
         container.id = 'toastContainer';
-        container.style.cssText = 'position:fixed; top:1.5rem; right:1.5rem; z-index:2000; display:flex; flex-direction:column; gap:0.6rem;';
         document.body.appendChild(container);
     }
-
-    const colors = {
-        success: { bg: 'rgba(16,185,129,0.15)', border: 'rgba(16,185,129,0.4)', text: '#34d399' },
-        error:   { bg: 'rgba(244,63,94,0.15)',   border: 'rgba(244,63,94,0.4)',  text: '#fda4af' },
-        info:    { bg: 'rgba(99,102,241,0.15)',  border: 'rgba(99,102,241,0.4)', text: '#a5b4fc' },
-    };
-    const c = colors[type] || colors.info;
-
     const toast = document.createElement('div');
-    toast.style.cssText = `background:${c.bg}; border:1px solid ${c.border}; color:${c.text}; padding:0.85rem 1.25rem; border-radius:10px; font-size:0.88rem; font-weight:500; box-shadow:0 8px 24px rgba(0,0,0,0.35); backdrop-filter:blur(10px); max-width:340px; animation:toast-in 0.25s ease forwards;`;
+    toast.className = `toast toast-${type}`;
     toast.textContent = message;
     container.appendChild(toast);
 
     setTimeout(() => {
-        toast.style.transition = 'opacity 0.25s, transform 0.25s';
+        toast.style.transition = 'opacity 0.2s ease';
         toast.style.opacity = '0';
-        toast.style.transform = 'translateX(20px)';
-        setTimeout(() => toast.remove(), 250);
-    }, 3800);
+        setTimeout(() => toast.remove(), 220);
+    }, 3400);
 }
 
 // ════════════════════════════════════════════════
-// Animated count-up for stat cards
+// Helpers & Debounce
 // ════════════════════════════════════════════════
-function animateCount(el, target) {
+function esc(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function debounce(fn, ms) {
+    let t = null;
+    return (...args) => {
+        clearTimeout(t);
+        t = setTimeout(() => fn(...args), ms);
+    };
+}
+
+function setCount(id, value) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(value);
+}
+
+function markSynced() {
+    const el = document.getElementById('lastSyncLabel');
     if (!el) return;
-    const from = parseInt(el.textContent, 10) || 0;
-    if (from === target) return;
-    const duration = 450;
-    const start = performance.now();
-    function step(now) {
-        const progress = Math.min((now - start) / duration, 1);
-        const eased = 1 - Math.pow(1 - progress, 3);
-        el.textContent = Math.round(from + (target - from) * eased);
-        if (progress < 1) requestAnimationFrame(step);
+    el.textContent = 'Synced ' + new Date().toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+    });
+}
+
+// ════════════════════════════════════════════════
+// Fast Workspace Tab Switching
+// ════════════════════════════════════════════════
+function switchSection(section) {
+    activeSection = section;
+    document.querySelectorAll('.workspace-tab').forEach(btn => {
+        const isTarget = btn.dataset.section === section;
+        btn.classList.toggle('active', isTarget);
+        btn.setAttribute('aria-selected', isTarget ? 'true' : 'false');
+    });
+    document.querySelectorAll('.panel-section').forEach(panel => {
+        panel.classList.toggle('active', panel.dataset.section === section);
+    });
+    if (section === 'analytics') {
+        if (analyticsData) renderAnalyticsCharts(analyticsData);
+        else fetchAnalytics();
     }
-    requestAnimationFrame(step);
 }
 
 // ════════════════════════════════════════════════
-// Our Doctors (static roster — mirrors CLINIC DOCTORS & SPECIALTIES in ai.js;
-// photos sourced from kmchhospitals.com/all-doctors/, same as public/app.js)
+// Appointments
 // ════════════════════════════════════════════════
-const DOCTORS = [
-    { name: 'Dr. K.I. Joseph', specialty: 'General Physician', photo: 'https://kmchhospitals.com/wp-content/uploads/2025/01/Dr.-K.I.-Joseph.png' },
-    { name: 'Dr. Thomas Alexander', specialty: 'Cardiologist', photo: 'https://kmchhospitals.com/wp-content/uploads/2024/04/Dr.-Thomas-Alexander-kmch.png' },
-    { name: 'Dr. S. Pavithra', specialty: 'Dermatologist', photo: 'https://kmchhospitals.com/wp-content/uploads/2025/07/Dr-Pavitra-Derma.png' },
-    { name: 'Dr. K. Baskaran', specialty: 'Orthopedic Surgeon', photo: 'https://kmchhospitals.com/wp-content/uploads/2025/07/Dr-Baskaran-ortho.png' },
-    { name: 'Dr. D. Ashwath', specialty: 'Pediatrician', photo: 'https://kmchhospitals.com/wp-content/uploads/2025/07/Dr.-D.-Ashwath-.png' },
-    { name: 'Dr. S. Aravindh', specialty: 'Gastroenterologist', photo: 'https://kmchhospitals.com/wp-content/uploads/2025/01/Dr.-S.-Aravindh-Gastro.webp' },
-    { name: 'Dr. P. Baskar', specialty: 'Neurologist', photo: 'https://kmchhospitals.com/wp-content/uploads/2025/07/Dr-Baskar.png' },
-    { name: 'Dr. A.N. Murugan', specialty: 'ENT Specialist', photo: 'https://kmchhospitals.com/wp-content/uploads/2025/07/Dr.A.N.-Murgan.png' },
-    { name: 'Dr. Jayanthi Veerappan', specialty: 'Gynecologist', photo: 'https://kmchhospitals.com/wp-content/uploads/2025/07/Dr.Jayanthi-Veerappan.png' },
-    { name: 'Dr. P.B. Barani Kumar', specialty: 'Urologist', photo: 'https://kmchhospitals.com/wp-content/uploads/2025/07/Dr.Baranikumar.png' },
-    { name: 'Dr. T.R. Sivagnanam', specialty: 'Diabetologist', photo: 'https://kmchhospitals.com/wp-content/uploads/2025/01/Dr-Sivagnanam-diabetology.png' },
-    { name: 'Dr. J. Venugopal', specialty: 'Pulmonologist', photo: 'https://kmchhospitals.com/wp-content/uploads/2025/07/Dr.Venugopal.png' },
-];
-const DOCTOR_PHOTO_FALLBACK = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" fill="none"><rect width="72" height="72" rx="36" fill="#2a7dba"/><path d="M36 20v32M20 36h32" stroke="white" stroke-width="7" stroke-linecap="round"/></svg>`
-);
-
-function renderDoctors() {
-    const grid = document.getElementById('doctorsGrid');
-    const badge = document.getElementById('doctorsCountBadge');
-    if (!grid) return;
-    if (badge) badge.textContent = DOCTORS.length;
-
-    grid.innerHTML = DOCTORS.map(d => `
-        <div class="doctor-card glow-card">
-            <img class="doctor-photo" src="${esc(d.photo)}" alt="${esc(d.name)}" onerror="this.onerror=null;this.src='${DOCTOR_PHOTO_FALLBACK}';">
-            <div class="doctor-info">
-                <div class="doctor-name">${esc(d.name)}</div>
-                <div class="doctor-specialty">${esc(d.specialty)}</div>
-            </div>
-        </div>
-    `).join('');
+function updateAppointmentStats(appointments) {
+    const total = appointments.length;
+    const todayStr = new Date().toDateString();
+    let todayCount = 0;
+    for (let i = 0; i < total; i++) {
+        if (new Date(appointments[i].time).toDateString() === todayStr) todayCount++;
+    }
+    setCount('total-bookings', total);
+    setCount('today-bookings', todayCount);
+    setCount('upcoming-bookings', Math.max(0, total - todayCount));
+    setCount('appointmentsCountBadge', total);
 }
 
-// ════════════════════════════════════════════════
-// REST: Appointments
-// ════════════════════════════════════════════════
-async function fetchAppointments() {
+function renderAppointments(force = false) {
+    const tbody = document.getElementById('appointments-body');
+    if (!tbody) return;
+
+    const q = (document.getElementById('aptSearch')?.value || '').trim().toLowerCase();
+    const list = q
+        ? allAppointments.filter(a =>
+            [a.patientName, a.reason, a.phone, a.email, a.time].join(' ').toLowerCase().includes(q)
+        )
+        : allAppointments;
+
+    const sig = q + '|' + list.map(a => `${a.id || ''}:${a.patientName}:${a.time}:${a.reason}`).join(';');
+    if (!force && sig === lastAppointmentsSig) return;
+    lastAppointmentsSig = sig;
+
+    if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="4" class="empty-state">${q ? 'No matching appointments.' : 'No scheduled appointments found.'}</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = list.map(apt => {
+        const dateObj = new Date(apt.time);
+        const validDate = !Number.isNaN(dateObj.getTime());
+        const dateStr = validDate
+            ? dateObj.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })
+            : esc(apt.time);
+        const timeStr = validDate
+            ? dateObj.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+            : '';
+
+        return `<tr>
+            <td>
+                <div class="cell-primary">${esc(apt.patientName)}</div>
+                ${apt.phone ? `<div class="cell-sub">${esc(apt.phone)}</div>` : ''}
+            </td>
+            <td style="white-space:nowrap;">
+                <div class="cell-primary">${dateStr}</div>
+                ${timeStr ? `<div class="cell-sub">${timeStr}</div>` : ''}
+            </td>
+            <td>${esc(apt.reason || 'General Consultation')}</td>
+            <td>
+                <div class="action-group">
+                    <span class="badge badge-success">Confirmed</span>
+                    <button class="btn-rx" type="button" onclick="callPatient('${esc(apt.patientName)}', '${esc(apt.phone || '')}')">Call</button>
+                    <button class="btn-rx" type="button" onclick="openRxModal('${esc(apt.patientName)}', '${esc(apt.time)}', '${esc(apt.email || '')}')">Write Rx</button>
+                </div>
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+async function fetchAppointments(isManual = false) {
+    if (!isManual && document.hidden) return;
     try {
-        const tbody = document.getElementById('appointments-body');
-        tbody.innerHTML = '<tr><td colspan="4" class="loading-state">Syncing with Google Calendar...</td></tr>';
-
-        const response = await fetch('/api/appointments');
-        if (response.status === 401) {
+        const res = await fetch('/api/appointments');
+        if (res.status === 401) {
             window.location.href = '/login.html';
             return;
         }
-        const appointments = await response.json();
-        fetchRecordings();
-
-        // Stats
-        animateCount(document.getElementById('total-bookings'), appointments.length);
-        const today = new Date().toDateString();
-        const todayCount = appointments.filter(a => new Date(a.time).toDateString() === today).length;
-        animateCount(document.getElementById('today-bookings'), todayCount);
-        animateCount(document.getElementById('upcoming-bookings'), appointments.length - todayCount);
-
-        // Table
-        if (appointments.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" class="loading-state">No appointments found.</td></tr>';
-            return;
-        }
-
-        tbody.innerHTML = '';
-        appointments.forEach(apt => {
-            const tr = document.createElement('tr');
-            const dateObj = new Date(apt.time);
-            const dateStr = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-            const timeStr = dateObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-            tr.innerHTML = `
-                <td><strong>${esc(apt.patientName)}</strong></td>
-                <td>${dateStr} <br><span style="color:#94a3b8;font-size:0.85rem">${timeStr}</span></td>
-                <td>${esc(apt.reason)}</td>
-                <td>
-                    <span class="status-badge">Confirmed</span>
-                    <button class="btn-rx" onclick="callPatient('${esc(apt.patientName)}', '${esc(apt.phone || '')}')">Call</button>
-                    <button class="btn-rx" onclick="openRxModal('${esc(apt.patientName)}', '${esc(apt.time)}', '${esc(apt.email || '')}')">Write Rx</button>
-                </td>
-            `;
-            tbody.appendChild(tr);
-        });
+        if (!res.ok) return;
+        const data = await res.json();
+        allAppointments = Array.isArray(data) ? data : [];
+        updateAppointmentStats(allAppointments);
+        renderAppointments();
+        markSynced();
     } catch (err) {
-        console.error('Failed to load appointments', err);
-        document.getElementById('appointments-body').innerHTML =
-            '<tr><td colspan="4" class="loading-state" style="color:#ef4444">Error loading data.</td></tr>';
+        console.warn('Failed to load appointments:', err);
+        if (!allAppointments.length) {
+            const tbody = document.getElementById('appointments-body');
+            if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="empty-state">Unable to load appointments.</td></tr>';
+        }
     }
 }
 
 // ════════════════════════════════════════════════
-// WebSocket — Live Updates
-// ════════════════════════════════════════════════
-function initWebSocket() {
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws    = new WebSocket(`${proto}//${location.host}`);
-
-    const dot   = document.getElementById('wsDot');
-    const label = document.getElementById('wsStatusLabel');
-
-    ws.onopen = () => {
-        if (dot)   { dot.classList.add('online'); }
-        if (label) { label.textContent = 'Online & Auto-Calling'; }
-    };
-    ws.onclose = () => {
-        if (dot)   { dot.classList.remove('online'); }
-        if (label) { label.textContent = 'Reconnecting…'; }
-        setTimeout(initWebSocket, 5000);
-    };
-    ws.onerror = () => {
-        if (dot)   { dot.classList.remove('online'); }
-        if (label) { label.textContent = 'Connection Error'; }
-    };
-
-    ws.onmessage = ({ data }) => {
-        try {
-            const { appointments = [], availableSlots = [], logs = [], recordings = [], whatsappStatus } = JSON.parse(data);
-
-            // Update appointments silently
-            updateAppointmentsFromWS(appointments);
-
-            // Update voice recordings
-            updateRecordings(recordings);
-
-            // Play a notification sound + toast when a genuinely new log entry arrives
-            // (not on every periodic WS push — only when the newest entry actually changed).
-            if (logs.length > 0) {
-                const newestKey = logs[0].timestamp + logs[0].text;
-                if (lastSeenLogKey !== null && newestKey !== lastSeenLogKey) {
-                    playAdminNotifySound();
-                    const src = `New activity from ${logs[0].source || 'patient'}`;
-                    showToast(src, 'info');
-                }
-                lastSeenLogKey = newestKey;
-            }
-
-            // Update logs
-            allLogs = logs;
-            renderLogs();
-
-            // Update SIM Voice Calls count (use real recordings count, fallback to unique call logs)
-            const cc = document.getElementById('calls-count');
-            if (cc) animateCount(cc, recordings.length || 0);
-
-            const lc = document.getElementById('logsCountBadge');
-            if (lc) lc.textContent = logs.length;
-
-            // Update WhatsApp Status
-            if (whatsappStatus) {
-                const waCard = document.getElementById('whatsapp-card');
-                const waContent = document.getElementById('whatsapp-status-content');
-                if (waCard && waContent) {
-                    waCard.style.display = 'block';
-                    if (whatsappStatus.ready) {
-                        waContent.innerHTML = '<span style="color:#117567;">Connected and ready</span>';
-                    } else if (whatsappStatus.qr) {
-                        waContent.innerHTML = `
-                            <p style="margin-bottom:0.5rem; color:#fb923c;">Scan QR to connect:</p>
-                            <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(whatsappStatus.qr)}" style="width: 100%; border-radius: 8px; background: white; padding: 4px;" alt="WhatsApp QR" />
-                        `;
-                    } else {
-                        waContent.innerHTML = '<span>⏳ Starting WhatsApp...</span>';
-                    }
-                }
-            }
-
-        } catch (e) {
-            console.error('WebSocket parse error:', e);
-        }
-    };
-}
-
-// ════════════════════════════════════════════════
-// Voice Call Recordings Rendering (Real Dual-Channel SIM Audio + Transcript)
+// Voice Call Recordings (preserves audio playback & open transcripts!)
 // ════════════════════════════════════════════════
 function formatRecordingPhone(phone) {
     const raw = String(phone || '').trim();
@@ -280,98 +234,113 @@ function formatRecordingDuration(sec) {
     return mins > 0 ? `${mins}m ${rem}s` : `${rem}s`;
 }
 
-function updateRecordings(recordings = []) {
+function isAnyRecordingPlaying() {
+    const audios = document.querySelectorAll('#recordings-body audio');
+    for (const a of audios) {
+        if (!a.paused && !a.ended) return true;
+    }
+    return false;
+}
+
+function updateRecordings(recordings = [], force = false) {
+    allRecordings = Array.isArray(recordings) ? recordings : [];
+    setCount('recordingsCountBadge', allRecordings.length);
+    setCount('calls-count', allRecordings.length);
+    renderRecordings(force);
+}
+
+function renderRecordings(force = false) {
     const tbody = document.getElementById('recordings-body');
-    const badge = document.getElementById('recordingsCountBadge');
-    const cc = document.getElementById('calls-count');
-    if (badge) badge.textContent = `${recordings.length} Call${recordings.length === 1 ? '' : 's'}`;
-    if (cc) animateCount(cc, recordings.length);
     if (!tbody) return;
 
-    if (!recordings || !recordings.length) {
-        tbody.innerHTML = `<tr><td colspan="6" class="loading-state">No real SIM call recordings yet. Incoming or outbound calls handled by your connected phone will automatically record and appear here with audio playback &amp; transcript.</td></tr>`;
+    // Never kill an actively playing audio element during background refresh
+    if (!force && isAnyRecordingPlaying()) return;
+
+    const q = (document.getElementById('recSearch')?.value || '').trim().toLowerCase();
+    const list = q
+        ? allRecordings.filter(r => {
+            const trText = Array.isArray(r.transcript) ? r.transcript.map(t => t.text || '').join(' ') : '';
+            return [r.patientName, r.phone, r.reason, r.status, r.direction, trText].join(' ').toLowerCase().includes(q);
+        })
+        : allRecordings;
+
+    const sig = q + '|' + list.map(r => `${r.id}:${r.status}:${r.durationSec}:${r.audioBytes || 0}:${(r.transcript || []).length}`).join(';');
+    if (!force && sig === lastRecordingsSig) return;
+    lastRecordingsSig = sig;
+
+    // Remember which transcripts the user had expanded
+    const openIds = new Set();
+    tbody.querySelectorAll('details[data-rec-id][open]').forEach(d => openIds.add(d.dataset.recId));
+
+    if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-state">${q ? 'No matching recordings.' : 'No real SIM call recordings yet. Incoming or outbound calls handled by your connected phone will automatically appear here.'}</td></tr>`;
         return;
     }
 
-    tbody.innerHTML = recordings.map(r => {
+    tbody.innerHTML = list.map(r => {
         const isIncoming = r.direction === 'incoming';
         const isLive = /Recording|Ringing|Dialing|In Call/i.test(r.status || '');
         const isError = /Fail|Error|Reject|Missed/i.test(r.status || '');
-        const dirBadge = isIncoming ? 'Incoming · Gemini Live' : 'Outbound · Gemini Live';
-        const tagBg = isIncoming ? '#eff6ff' : '#fdf2f8';
-        const tagColor = isIncoming ? '#1d4ed8' : '#be185d';
-        const tagBorder = isIncoming ? '#bfdbfe' : '#fbcfe8';
+        const dirClass = isIncoming ? 'badge-incoming' : 'badge-outbound';
+        const dirLabel = isIncoming ? 'Incoming · Gemini Live' : 'Outbound · Gemini Live';
 
-        const statusBg = isLive ? '#fef3c7' : (isError ? '#ffe4e6' : '#dcfce7');
-        const statusColor = isLive ? '#b45309' : (isError ? '#e11d48' : '#15803d');
+        const statusClass = isLive ? 'badge-live' : (isError ? 'badge-error' : 'badge-success');
         const durLabel = formatRecordingDuration(r.durationSec);
         const statusText = durLabel && !isLive ? `${r.status || 'Completed'} · ${durLabel}` : (r.status || 'Completed');
 
         const transcriptLines = Array.isArray(r.transcript) ? r.transcript.filter(l => l && l.text) : [];
+        const isOpen = openIds.has(String(r.id)) ? ' open' : '';
         const transcriptHtml = transcriptLines.length > 0 ? `
-            <details style="margin-top:6px; font-size:0.76rem; color:#475569;">
-                <summary style="cursor:pointer; color:#176297; font-weight:600;">View transcript (${transcriptLines.length} turn${transcriptLines.length === 1 ? '' : 's'})</summary>
-                <div style="margin-top:6px; padding:8px 10px; background:#fff5f9; border:1px solid #fbcfe8; border-radius:8px; max-height:160px; overflow-y:auto; display:flex; flex-direction:column; gap:4px;">
-                    ${transcriptLines.map(line => `
-                        <div>
-                            <strong style="color:${line.speaker === 'caller' ? '#be185d' : '#047857'};">${line.speaker === 'caller' ? 'Caller' : 'MedGuard AI'}:</strong>
+            <details class="transcript-box" data-rec-id="${esc(r.id)}"${isOpen}>
+                <summary>View transcript (${transcriptLines.length} turn${transcriptLines.length === 1 ? '' : 's'})</summary>
+                <div class="transcript-list">
+                    ${transcriptLines.map(line => {
+                        const isCaller = (line.speaker || line.role) === 'caller';
+                        return `<div class="transcript-turn">
+                            <span class="${isCaller ? 'speaker-caller' : 'speaker-ai'}">${isCaller ? 'Caller' : 'MedGuard AI'}:</span>
                             <span>${esc(line.text)}</span>
-                        </div>
-                    `).join('')}
+                        </div>`;
+                    }).join('')}
                 </div>
             </details>
         ` : '';
 
         let audioCell = '';
         if (isLive) {
-            audioCell = `<span style="display:inline-flex; align-items:center; gap:6px; color:#a15a12; font-size:0.8rem; font-weight:600;">Recording live audio</span>`;
+            audioCell = `<span class="badge badge-live">Recording live audio…</span>`;
         } else if (r.audioUrl) {
             const dlUrl = `${r.audioUrl}${r.audioUrl.includes('?') ? '&' : '?'}download=1`;
             audioCell = `
-                <div style="display:flex; align-items:center; gap:8px;">
-                    <audio controls preload="metadata" style="height:32px; width:220px; outline:none; border-radius:16px;">
+                <div class="audio-row">
+                    <audio class="audio-player" controls preload="none">
                         <source src="${esc(r.audioUrl)}" type="audio/wav">
-                        Your browser does not support audio playback.
                     </audio>
-                    <a href="${esc(dlUrl)}" download style="color:#176297; text-decoration:none; font-size:0.78rem; font-weight:700;" title="Download WAV recording">Download</a>
+                    <a class="download-link" href="${esc(dlUrl)}" download title="Download WAV">WAV</a>
                 </div>
-                <span class="print-only-inline" style="color:#166534; font-weight:600;">Archived WAV${durLabel ? ' (' + durLabel + ')' : ''}</span>
+                <span class="print-only-inline">Archived WAV${durLabel ? ' (' + durLabel + ')' : ''}</span>
             `;
         } else {
-            audioCell = `<span style="color:#94a3b8; font-size:0.8rem;">No audio captured</span>`;
+            audioCell = `<span class="cell-sub">No audio captured</span>`;
         }
 
-        return `
-        <tr>
-            <td style="font-weight:600; color:#1e293b;">
-                ${esc(r.patientName || 'Caller')}
-                ${r.reason ? `<div style="font-size:0.72rem; color:#64748b; font-weight:400; margin-top:2px;">${esc(r.reason)}</div>` : ''}
-            </td>
-            <td style="color:#ec4899; font-weight:600; font-family:monospace;">
-                ${esc(formatRecordingPhone(r.phone))}
-            </td>
+        const timeLabel = r.time || (r.timestamp ? new Date(r.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—');
+
+        return `<tr>
             <td>
-                <span class="recording-tag" style="background:${tagBg}; color:${tagColor}; border:1px solid ${tagBorder}; padding:3px 8px; border-radius:99px; font-size:0.74rem; font-weight:600; white-space:nowrap;">
-                    ${dirBadge}
-                </span>
+                <div class="cell-primary">${esc(r.patientName || 'Caller')}</div>
+                ${r.reason ? `<div class="cell-sub">${esc(r.reason)}</div>` : ''}
             </td>
-            <td style="font-size:0.8rem; color:#64748b; white-space:nowrap;">
-                ${esc(r.time || new Date(r.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}
-            </td>
-            <td>
-                <span class="status-badge" style="background:${statusBg}; color:${statusColor}; border-radius:99px; padding:3px 8px; font-size:0.74rem; font-weight:600; white-space:nowrap;">
-                    ${esc(statusText)}
-                </span>
-            </td>
-            <td>
-                ${audioCell}
-                ${transcriptHtml}
-            </td>
+            <td class="phone-mono">${esc(formatRecordingPhone(r.phone))}</td>
+            <td><span class="badge ${dirClass}">${dirLabel}</span></td>
+            <td class="cell-sub" style="white-space:nowrap;">${esc(timeLabel)}</td>
+            <td><span class="badge ${statusClass}">${esc(statusText)}</span></td>
+            <td>${audioCell}${transcriptHtml}</td>
         </tr>`;
     }).join('');
 }
 
-async function fetchRecordings() {
+async function fetchRecordings(isManual = false) {
+    if (!isManual && document.hidden) return;
     try {
         const res = await fetch('/api/recordings');
         if (res.ok) {
@@ -384,79 +353,97 @@ async function fetchRecordings() {
 }
 
 // ════════════════════════════════════════════════
-// Twilio Calling
+// WebSocket — Live Updates
 // ════════════════════════════════════════════════
-async function callPatient(patientName, defaultPhone = '') {
-    if (!patientName) {
-        patientName = prompt('Enter patient name:');
-        if (!patientName) return;
-    }
-    const activeDeviceLabel = document.getElementById('cellularDetails')?.textContent?.trim() || 'Connected Cellular SIM';
-    const phone = prompt(`Enter phone number to call ${patientName} via ${activeDeviceLabel}:`, defaultPhone || '9442922888');
-    if (!phone) return;
+function initWebSocket() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${proto}//${location.host}`);
 
-    try {
-        showToast(`Initiating call to ${patientName}...`, 'info');
-        const res = await fetch('/api/call-patient', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ patientName, phone })
-        });
-        
-        if (res.status === 401) {
-            window.location.href = '/login.html';
-            return;
-        }
+    const dot = document.getElementById('wsDot');
+    const label = document.getElementById('wsStatusLabel');
 
-        const data = await res.json();
-        if (data.success) {
-            showToast(`Call initiated to ${patientName}!`, 'success');
-        } else {
-            showToast(data.error || 'Failed to initiate call.', 'error');
+    ws.onopen = () => {
+        if (dot) dot.className = 'dot online';
+        if (label) label.textContent = 'Online';
+    };
+    ws.onclose = () => {
+        if (dot) dot.className = 'dot warn';
+        if (label) label.textContent = 'Reconnecting';
+        setTimeout(initWebSocket, 5000);
+    };
+    ws.onerror = () => {
+        if (dot) dot.className = 'dot error';
+        if (label) label.textContent = 'Offline';
+    };
+
+    ws.onmessage = ({ data }) => {
+        try {
+            const { appointments = [], logs = [], recordings = [], whatsappStatus } = JSON.parse(data);
+
+            if (appointments.length) {
+                allAppointments = appointments;
+                updateAppointmentStats(appointments);
+                renderAppointments();
+            }
+
+            if (Array.isArray(recordings)) {
+                updateRecordings(recordings);
+            }
+
+            if (logs.length > 0) {
+                const newestKey = `${logs[0].timestamp}|${logs[0].text}`;
+                if (lastSeenLogKey !== null && newestKey !== lastSeenLogKey) {
+                    playAdminNotifySound();
+                    showToast(`New activity: ${logs[0].source || 'Clinic'}`, 'info');
+                }
+                lastSeenLogKey = newestKey;
+            }
+
+            allLogs = logs;
+            setCount('logsCountBadge', logs.length);
+            renderLogs();
+
+            if (whatsappStatus) {
+                const waCard = document.getElementById('whatsapp-card');
+                const waContent = document.getElementById('whatsapp-status-content');
+                if (waCard && waContent) {
+                    waCard.style.display = 'block';
+                    if (whatsappStatus.ready) {
+                        waContent.innerHTML = '<span style="color:#34d399; font-weight:600;">Connected &amp; ready</span>';
+                    } else if (whatsappStatus.qr) {
+                        waContent.innerHTML = `<p style="margin-bottom:6px; color:#fbbf24;">Scan QR to connect:</p><img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(whatsappStatus.qr)}" style="width:100%; border-radius:6px; background:#fff; padding:4px;" alt="WhatsApp QR">`;
+                    } else {
+                        waContent.textContent = 'Starting WhatsApp…';
+                    }
+                }
+            }
+            markSynced();
+        } catch (e) {
+            console.error('WebSocket parse error:', e);
         }
-    } catch (err) {
-        console.error('Call failed:', err);
-        showToast('Failed to connect to server.', 'error');
-    }
+    };
 }
 
-function updateAppointmentsFromWS(appointments) {
-    const total = appointments.length;
-    const today = new Date().toDateString();
-    const todayCount = appointments.filter(a => new Date(a.time).toDateString() === today).length;
-
-    animateCount(document.getElementById('total-bookings'), total);
-    animateCount(document.getElementById('today-bookings'), todayCount);
-    animateCount(document.getElementById('upcoming-bookings'), total - todayCount);
-}
-
 // ════════════════════════════════════════════════
-// Log Filter
+// Activity Logs (diffed + capped to 150 rows for 60fps scroll)
 // ════════════════════════════════════════════════
 function setLogFilter(filter, btn) {
     currentFilter = filter;
     document.querySelectorAll('.log-filter-btn').forEach(b => b.classList.remove('active'));
     if (btn) btn.classList.add('active');
-    renderLogs();
+    renderLogs(true);
 }
 
-// ════════════════════════════════════════════════
-// Render Logs
-// ════════════════════════════════════════════════
 function formatLocalDateKey(date) {
     if (Number.isNaN(date.getTime())) return '';
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function renderLogs() {
+function renderLogs(force = false) {
     const box = document.getElementById('logsBox');
     if (!box) return;
 
     let filtered = allLogs;
-
     if (currentFilter === 'calls') {
         filtered = allLogs.filter(l => l.source === 'OpenLine' || l.source === 'Phone' || l.source === 'Twilio');
     } else if (currentFilter === 'user') {
@@ -468,60 +455,59 @@ function renderLogs() {
     }
 
     const search = (document.getElementById('logSearch')?.value || '').trim().toLowerCase();
-    const from = document.getElementById('logFrom')?.value;
-    const to = document.getElementById('logTo')?.value;
-    filtered = filtered.filter(log => {
-        const day = formatLocalDateKey(new Date(log.timestamp));
-        const haystack = [log.text, log.sessionId, log.source, log.role, log.extra?.patientName, log.extra?.phone].join(' ').toLowerCase();
-        if (search && !haystack.includes(search)) return false;
-        if ((from || to) && !day) return false;
-        if (from && day < from) return false;
-        if (to && day > to) return false;
-        return true;
-    });
+    const from = document.getElementById('logFrom')?.value || '';
+    const to = document.getElementById('logTo')?.value || '';
 
-    if (!filtered.length) {
-        box.innerHTML = `<div class="activity-empty">${currentFilter === 'calls' ? 'No calls yet.' : 'No activity yet.'}</div>`;
+    if (search || from || to) {
+        filtered = filtered.filter(log => {
+            const day = formatLocalDateKey(new Date(log.timestamp));
+            if (search) {
+                const hay = [log.text, log.sessionId, log.source, log.role, log.extra?.patientName, log.extra?.phone].join(' ').toLowerCase();
+                if (!hay.includes(search)) return false;
+            }
+            if ((from || to) && !day) return false;
+            if (from && day < from) return false;
+            if (to && day > to) return false;
+            return true;
+        });
+    }
+
+    const visible = filtered.slice(0, 150);
+    const sig = `${currentFilter}|${search}|${from}|${to}|${visible.length}|${visible[0]?.timestamp || ''}|${visible[0]?.text || ''}`;
+    if (!force && sig === lastLogsSig) return;
+    lastLogsSig = sig;
+
+    if (!visible.length) {
+        box.innerHTML = `<div class="activity-empty">${currentFilter === 'calls' ? 'No calls yet.' : 'No matching activity.'}</div>`;
         return;
     }
 
-    box.innerHTML = filtered.map(log => buildLogEntry(log)).join('');
+    box.innerHTML = visible.map(buildLogEntry).join('');
 }
-
-['logSearch', 'logFrom', 'logTo'].forEach(id => {
-    document.getElementById(id)?.addEventListener('input', renderLogs);
-    document.getElementById(id)?.addEventListener('change', renderLogs);
-});
 
 function buildLogEntry(log) {
     const time = new Date(log.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const isCodeRed = log.extra?.type === 'code_red';
     const isCall = log.source === 'OpenLine' || log.source === 'Phone';
 
-    // Source badge
     let srcClass = 'system-src';
     let srcLabel = log.source || 'System';
-    if (isCodeRed)                        { srcClass = 'code-red-src'; srcLabel = 'Emergency'; }
-    else if (isCall)                      { srcClass = 'system-src';  srcLabel = log.source; }
-    else if (log.role === 'user')         { srcClass = 'user-src';    srcLabel = log.source || 'Patient'; }
-    else if (log.role === 'ai')           { srcClass = 'ai-src';      srcLabel = 'AI'; }
-    else if (log.source === 'WhatsApp')   { srcClass = 'user-src';    srcLabel = 'WhatsApp'; }
-
-    // Role icon
-
-    // IP info
-    const ipInfo = log.extra?.ip
-        ? `<div style="font-size:0.65rem;color:#4b5563;margin-top:0.25rem;">IP: ${esc(log.extra.ip)}</div>`
-        : '';
+    if (isCodeRed) { srcClass = 'code-red-src'; srcLabel = 'Emergency'; }
+    else if (isCall) { srcClass = 'system-src'; srcLabel = log.source; }
+    else if (log.role === 'user') { srcClass = 'user-src'; srcLabel = log.source || 'Patient'; }
+    else if (log.role === 'ai') { srcClass = 'ai-src'; srcLabel = 'AI'; }
+    else if (log.source === 'WhatsApp') { srcClass = 'user-src'; srcLabel = 'WhatsApp'; }
 
     const entryClass = isCodeRed ? 'log-entry code-red'
-        : log.role === 'user'    ? 'log-entry user'
-        : log.role === 'ai'      ? 'log-entry ai'
+        : log.role === 'user' ? 'log-entry user'
+        : log.role === 'ai' ? 'log-entry ai'
         : 'log-entry system';
+
+    const ipInfo = log.extra?.ip ? `<div class="log-sub">IP: ${esc(log.extra.ip)}</div>` : '';
 
     return `<div class="${entryClass}">
         <div class="log-meta">
-            <span class="log-source ${srcClass}">${srcLabel}</span>
+            <span class="log-source ${srcClass}">${esc(srcLabel)}</span>
             <span class="log-time">${time}</span>
         </div>
         <div class="log-text">${esc(log.text)}</div>
@@ -530,18 +516,42 @@ function buildLogEntry(log) {
 }
 
 // ════════════════════════════════════════════════
-// Helpers
+// Outbound SIM Calling
 // ════════════════════════════════════════════════
-function esc(str) {
-    return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+async function callPatient(patientName, defaultPhone = '') {
+    if (!patientName) {
+        patientName = prompt('Enter patient name:');
+        if (!patientName) return;
+    }
+    const activeDeviceLabel = document.getElementById('cellularDetails')?.textContent?.trim() || 'Connected SIM';
+    const phone = prompt(`Enter phone number to call ${patientName} via ${activeDeviceLabel}:`, defaultPhone || '9442922888');
+    if (!phone) return;
+
+    try {
+        showToast(`Calling ${patientName}…`, 'info');
+        const res = await fetch('/api/call-patient', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ patientName, phone })
+        });
+        if (res.status === 401) {
+            window.location.href = '/login.html';
+            return;
+        }
+        const data = await res.json();
+        if (data.success) {
+            showToast(`Call initiated to ${patientName}.`, 'success');
+        } else {
+            showToast(data.error || 'Failed to initiate call.', 'error');
+        }
+    } catch (err) {
+        console.error('Call failed:', err);
+        showToast('Failed to connect to server.', 'error');
+    }
 }
 
 // ════════════════════════════════════════════════
-// Prescription Modal Logic
+// Prescription Modal
 // ════════════════════════════════════════════════
 function openRxModal(patientName, appointmentDate, email) {
     document.getElementById('rxPatientName').value = patientName;
@@ -562,15 +572,13 @@ async function submitPrescription(e) {
     e.preventDefault();
     const btn = document.getElementById('rxSubmitBtn');
     btn.disabled = true;
-    btn.textContent = 'Publishing...';
+    btn.textContent = 'Publishing…';
 
     const patientName = document.getElementById('rxPatientName').value;
     const appointmentDate = document.getElementById('rxAppointmentDate').value;
     const patientEmail = document.getElementById('rxPatientEmail').value.trim();
     const diagnosis = document.getElementById('rxDiagnosis').value;
     const notes = document.getElementById('rxNotes').value;
-    
-    // Parse medicines from textarea
     const medLines = document.getElementById('rxMedicines').value.split('\n').filter(l => l.trim());
     const medicines = medLines.map(line => {
         const parts = line.split('|').map(p => p.trim());
@@ -582,23 +590,20 @@ async function submitPrescription(e) {
         };
     });
 
-    const payload = {
-        patientName,
-        appointmentDate,
-        patientEmail: patientEmail || undefined,
-        doctorName: 'Dr. Admin', // Dynamic based on login later if needed
-        diagnosis,
-        medicines,
-        doctorNotes: notes
-    };
-
     try {
         const res = await fetch('/api/doctor/prescription', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
+            body: JSON.stringify({
+                patientName,
+                appointmentDate,
+                patientEmail: patientEmail || undefined,
+                doctorName: 'Dr. Admin',
+                diagnosis,
+                medicines,
+                doctorNotes: notes
+            })
         });
-
         if (res.status === 401) {
             showToast('Session expired. Please log in again.', 'error');
             window.location.href = '/login.html';
@@ -607,19 +612,15 @@ async function submitPrescription(e) {
         if (res.ok) {
             const data = await res.json();
             playAdminNotifySound();
-            if (patientEmail && data.emailed) {
-                showToast('Prescription published and emailed to the patient.', 'success');
-            } else if (patientEmail && !data.emailed) {
-                showToast('Prescription published, but the email could not be sent.', 'error');
-            } else {
-                showToast('Prescription published successfully.', 'success');
-            }
+            if (patientEmail && data.emailed) showToast('Prescription published and emailed.', 'success');
+            else if (patientEmail && !data.emailed) showToast('Published, but email failed.', 'error');
+            else showToast('Prescription published.', 'success');
             closeRxModal();
         } else {
             const err = await res.json();
-            showToast('Error: ' + (err.error || 'Failed to publish'), 'error');
+            showToast(err.error || 'Failed to publish.', 'error');
         }
-    } catch (err) {
+    } catch (_) {
         showToast('Network error while publishing prescription.', 'error');
     } finally {
         btn.disabled = false;
@@ -628,7 +629,7 @@ async function submitPrescription(e) {
 }
 
 // ════════════════════════════════════════════════
-// Google Auth Status & Re-authentication
+// Google Auth Status
 // ════════════════════════════════════════════════
 let gauthPollTimer = null;
 
@@ -642,42 +643,34 @@ async function checkGoogleAuth() {
         const res = await fetch('/api/auth/status');
         if (!res.ok) throw new Error('status ' + res.status);
         const s = await res.json();
-
         if (s.healthy) {
             const soon = s.daysLeft !== null && s.daysLeft <= 1.5;
-            dot.style.background = soon ? '#f59e0b' : '#10b981';
-            dot.style.boxShadow = soon ? '0 0 8px rgba(245,158,11,0.5)' : '0 0 8px rgba(16,185,129,0.5)';
+            dot.className = soon ? 'dot warn' : 'dot online';
             label.textContent = soon ? 'Expiring soon' : 'Connected';
-            detail.textContent = s.daysLeft !== null ? `Token expires in ~${s.daysLeft} day${s.daysLeft === 1 ? '' : 's'}` : '';
+            detail.textContent = s.daysLeft !== null ? `Expires in ~${s.daysLeft} day${s.daysLeft === 1 ? '' : 's'}` : 'Calendar, Sheets & Gmail active';
         } else {
-            dot.style.background = '#f43f5e';
-            dot.style.boxShadow = '0 0 8px rgba(244,63,94,0.5)';
-            label.textContent = 'Expired — re-auth needed';
-            detail.textContent = 'Calendar, Sheets & email are down until you re-authenticate.';
+            dot.className = 'dot error';
+            label.textContent = 'Re-auth needed';
+            detail.textContent = 'Calendar, Sheets & Gmail paused until re-authorized.';
         }
         return s;
-    } catch (err) {
-        dot.style.background = '#64748b';
-        dot.style.boxShadow = 'none';
-        label.textContent = 'Status unavailable';
+    } catch (_) {
+        dot.className = 'dot';
+        label.textContent = 'Unavailable';
         detail.textContent = '';
         return null;
     }
 }
 
 async function startGoogleReauth() {
-    // Snapshot the current token's timestamp first — "success" means a NEW token
-    // was written (authorizedAt changed), not just that the old one still works.
     let before = null;
     try {
         const res = await fetch('/api/auth/status');
         if (res.ok) before = (await res.json()).authorizedAt;
     } catch (_) {}
 
-    // Open the consent flow in a new tab, then poll until the token changes
-    // (the server hot-swaps credentials — no restart needed).
     window.open('/api/auth/start', '_blank');
-    showToast('Complete the Google login in the new tab…', 'info');
+    showToast('Complete Google login in the new tab…', 'info');
 
     if (gauthPollTimer) clearInterval(gauthPollTimer);
     const startedAt = Date.now();
@@ -686,21 +679,24 @@ async function startGoogleReauth() {
         if (s && s.healthy && s.authorizedAt !== before) {
             clearInterval(gauthPollTimer);
             gauthPollTimer = null;
-            showToast('Google services are connected again.', 'success');
-            fetchAppointments(); // calendar works again, refresh the dashboard
+            showToast('Google services connected.', 'success');
+            fetchAppointments(true);
         } else if (Date.now() - startedAt > 3 * 60 * 1000) {
-            clearInterval(gauthPollTimer); // give up after 3 minutes
+            clearInterval(gauthPollTimer);
             gauthPollTimer = null;
         }
     }, 4000);
 }
 
 // ════════════════════════════════════════════════
-// Analytics Charts
+// Analytics Charts (lazy-rendered only when tab is open)
 // ════════════════════════════════════════════════
-const charts = {}; // id -> Chart instance, so refreshes update in place
-
-const CHART_COLORS = ['#ec4899', '#f43f5e', '#fb7185', '#f472b6', '#db2777', '#be185d', '#fda4af', '#f43f5e'];
+const charts = {};
+const CHART_COLORS = ['#0284c7', '#0d9488', '#4f46e5', '#f59e0b', '#0ea5e9', '#14b8a6', '#6366f1', '#64748b'];
+const AXIS_STYLE = {
+    ticks: { color: '#64748b', font: { size: 11 } },
+    grid: { color: '#f1f5f9' },
+};
 
 function upsertChart(id, config) {
     const canvas = document.getElementById(id);
@@ -713,103 +709,115 @@ function upsertChart(id, config) {
     }
 }
 
-const AXIS_STYLE = {
-    ticks: { color: '#64748b', font: { size: 11 } },
-    grid: { color: 'rgba(244, 114, 182, 0.15)' },
-};
+function renderAnalyticsCharts(a) {
+    if (!a || typeof Chart === 'undefined') return;
 
-async function fetchAnalytics() {
+    upsertChart('chartTrend', {
+        type: 'line',
+        data: {
+            labels: a.trend.map(t => t.day),
+            datasets: [{
+                data: a.trend.map(t => t.count),
+                borderColor: '#0284c7',
+                backgroundColor: 'rgba(2, 132, 199, 0.1)',
+                fill: true,
+                tension: 0.3,
+                pointRadius: 3,
+                pointBackgroundColor: '#0369a1',
+            }],
+        },
+        options: {
+            animation: false,
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: AXIS_STYLE, y: { ...AXIS_STYLE, beginAtZero: true, ticks: { ...AXIS_STYLE.ticks, precision: 0 } } },
+        },
+    });
+
+    upsertChart('chartDoctors', {
+        type: 'bar',
+        data: {
+            labels: a.topDoctors.map(d => d.doctor.replace(/^Dr\.\s*/, '')),
+            datasets: [{ data: a.topDoctors.map(d => d.count), backgroundColor: CHART_COLORS, borderRadius: 5 }],
+        },
+        options: {
+            animation: false,
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { ...AXIS_STYLE, beginAtZero: true, ticks: { ...AXIS_STYLE.ticks, precision: 0 } }, y: AXIS_STYLE },
+        },
+    });
+
+    upsertChart('chartMode', {
+        type: 'doughnut',
+        data: {
+            labels: ['WhatsApp', 'Browser'],
+            datasets: [{
+                data: [a.byMode.WhatsApp, a.byMode.Browser],
+                backgroundColor: ['#0d9488', '#0284c7'],
+                borderColor: '#ffffff',
+                borderWidth: 2,
+            }],
+        },
+        options: {
+            animation: false,
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '64%',
+            plugins: { legend: { position: 'bottom', labels: { color: '#475569', font: { size: 11 }, boxWidth: 12 } } },
+        },
+    });
+
+    upsertChart('chartHours', {
+        type: 'bar',
+        data: {
+            labels: a.peakHours.map(h => h.hour),
+            datasets: [{ data: a.peakHours.map(h => h.count), backgroundColor: '#0ea5e9', borderRadius: 4 }],
+        },
+        options: {
+            animation: false,
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: AXIS_STYLE, y: { ...AXIS_STYLE, beginAtZero: true, ticks: { ...AXIS_STYLE.ticks, precision: 0 } } },
+        },
+    });
+
+    upsertChart('chartReasons', {
+        type: 'bar',
+        data: {
+            labels: a.topReasons.map(r => r.reason.length > 22 ? r.reason.slice(0, 22) + '…' : r.reason),
+            datasets: [{ data: a.topReasons.map(r => r.count), backgroundColor: CHART_COLORS.slice().reverse(), borderRadius: 5 }],
+        },
+        options: {
+            animation: false,
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { ...AXIS_STYLE, beginAtZero: true, ticks: { ...AXIS_STYLE.ticks, precision: 0 } }, y: AXIS_STYLE },
+        },
+    });
+}
+
+async function fetchAnalytics(isManual = false) {
+    if (!isManual && document.hidden) return;
     try {
         const res = await fetch('/api/analytics');
         if (!res.ok) return;
-        const a = await res.json();
-
-        const badge = document.getElementById('analyticsTotalBadge');
-        if (badge) badge.textContent = `${a.totalBookings} total`;
-
-        upsertChart('chartTrend', {
-            type: 'line',
-            data: {
-                labels: a.trend.map(t => t.day),
-                datasets: [{
-                    data: a.trend.map(t => t.count),
-                    borderColor: '#ec4899',
-                    backgroundColor: 'rgba(236,72,153,0.12)',
-                    fill: true, tension: 0.35,
-                    pointRadius: 4, pointBackgroundColor: '#db2777',
-                }],
-            },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: { x: AXIS_STYLE, y: { ...AXIS_STYLE, beginAtZero: true, ticks: { ...AXIS_STYLE.ticks, precision: 0 } } },
-            },
-        });
-
-        upsertChart('chartDoctors', {
-            type: 'bar',
-            data: {
-                labels: a.topDoctors.map(d => d.doctor.replace(/^Dr\.\s*/, '')),
-                datasets: [{ data: a.topDoctors.map(d => d.count), backgroundColor: CHART_COLORS, borderRadius: 6 }],
-            },
-            options: {
-                indexAxis: 'y',
-                responsive: true, maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: { x: { ...AXIS_STYLE, beginAtZero: true, ticks: { ...AXIS_STYLE.ticks, precision: 0 } }, y: AXIS_STYLE },
-            },
-        });
-
-        upsertChart('chartMode', {
-            type: 'doughnut',
-            data: {
-                labels: ['WhatsApp', 'Browser'],
-                datasets: [{
-                    data: [a.byMode.WhatsApp, a.byMode.Browser],
-                    backgroundColor: ['#34d399', '#818cf8'],
-                    borderColor: 'rgba(15,17,26,0.9)', borderWidth: 3,
-                }],
-            },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                cutout: '62%',
-                plugins: { legend: { position: 'bottom', labels: { color: '#94a3b8', font: { size: 11 }, boxWidth: 12 } } },
-            },
-        });
-
-        upsertChart('chartHours', {
-            type: 'bar',
-            data: {
-                labels: a.peakHours.map(h => h.hour),
-                datasets: [{ data: a.peakHours.map(h => h.count), backgroundColor: 'rgba(251,191,36,0.75)', borderRadius: 5 }],
-            },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: { x: AXIS_STYLE, y: { ...AXIS_STYLE, beginAtZero: true, ticks: { ...AXIS_STYLE.ticks, precision: 0 } } },
-            },
-        });
-
-        upsertChart('chartReasons', {
-            type: 'bar',
-            data: {
-                labels: a.topReasons.map(r => r.reason.length > 22 ? r.reason.slice(0, 22) + '…' : r.reason),
-                datasets: [{ data: a.topReasons.map(r => r.count), backgroundColor: CHART_COLORS.slice().reverse(), borderRadius: 6 }],
-            },
-            options: {
-                indexAxis: 'y',
-                responsive: true, maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: { x: { ...AXIS_STYLE, beginAtZero: true, ticks: { ...AXIS_STYLE.ticks, precision: 0 } }, y: AXIS_STYLE },
-            },
-        });
+        analyticsData = await res.json();
+        setCount('analyticsTotalBadge', analyticsData.totalBookings ?? 0);
+        if (activeSection === 'analytics') renderAnalyticsCharts(analyticsData);
     } catch (err) {
-        console.error('Analytics fetch failed:', err);
+        console.warn('Analytics fetch failed:', err);
     }
 }
 
 // ════════════════════════════════════════════════
-// SIM Gateway Direct Navigation (no embedded iframe)
+// SIM Gateway Direct Navigation
 // ════════════════════════════════════════════════
 let currentOpenlineUrl = 'https://openline-cellular-gateway.onrender.com';
 
@@ -828,10 +836,8 @@ function openSimGateway() {
     window.location.href = currentOpenlineUrl;
 }
 
-// ════════════════════════════════════════════════
-// Boot
-// ════════════════════════════════════════════════
-async function updateCellularStatus() {
+async function updateCellularStatus(isManual = false) {
+    if (!isManual && document.hidden) return;
     try {
         const res = await fetch('/api/openline/status');
         if (!res.ok) return;
@@ -845,44 +851,40 @@ async function updateCellularStatus() {
             const h = data.device.health || {};
             const devName = data.device.name || 'Cellular Phone';
             const carrier = h.carrier || 'Cellular';
-            const battery = h.battery !== undefined ? h.battery + '%' : '';
-
-            if (label) label.textContent = 'SIM Online (Active)';
-            if (details) details.textContent = [devName, carrier, battery].filter(Boolean).join(' · ');
-            if (dot) {
-                dot.style.background = '#10b981';
-                dot.style.boxShadow = '0 0 10px #10b981';
-            }
+            const battery = h.battery !== undefined ? `${h.battery}%` : '';
+            const audio = h.audio === 'running' ? 'Audio Live' : '';
+            if (label) label.textContent = 'SIM Online';
+            if (details) details.textContent = [devName, carrier, battery, audio].filter(Boolean).join(' · ');
+            if (dot) dot.className = 'dot online';
         } else {
-            if (label) label.textContent = 'SIM Gateway Standby';
+            if (label) label.textContent = 'Gateway Standby';
             if (details) details.textContent = 'Click to open OpenLine Gateway';
-            if (dot) {
-                dot.style.background = '#f59e0b';
-                dot.style.boxShadow = '0 0 10px #f59e0b';
-            }
+            if (dot) dot.className = 'dot warn';
         }
-    } catch (e) {
-        // ignore
-    }
+    } catch (_) {}
 }
 
-fetchAppointments();
-setInterval(fetchAppointments, 30000);
-fetchRecordings();
-setInterval(fetchRecordings, 15000);
-updateCellularStatus();
-setInterval(updateCellularStatus, 15000);
-initWebSocket();
-renderDoctors();
-checkGoogleAuth();
-setInterval(checkGoogleAuth, 5 * 60 * 1000); // re-check every 5 min
-fetchAnalytics();
-setInterval(fetchAnalytics, 2 * 60 * 1000); // refresh charts every 2 min
+function manualRefresh() {
+    const btn = document.getElementById('refreshBtn');
+    if (btn) btn.disabled = true;
+    Promise.allSettled([
+        fetchAppointments(true),
+        fetchRecordings(true),
+        updateCellularStatus(true),
+        fetchAnalytics(true),
+        checkGoogleAuth(),
+    ]).finally(() => {
+        if (btn) btn.disabled = false;
+        showToast('Dashboard refreshed.', 'success');
+    });
+}
 
 // ════════════════════════════════════════════════
-// Professional Print / PDF Report Preparation
+// Print / PDF Preparation
 // ════════════════════════════════════════════════
 function preparePrintReport() {
+    if (analyticsData) renderAnalyticsCharts(analyticsData);
+
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
     const reportId = `MGR-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
@@ -903,27 +905,15 @@ function preparePrintReport() {
 
     setText('printReportId', reportId);
     setText('printGeneratedAt', generatedStr);
-
-    // Summarize active activity filters for audit context
-    const filterNames = { all: 'All Activity', calls: 'SIM Calls', user: 'Patients', ai: 'AI Responses', whatsapp: 'WhatsApp' };
-    const fromVal = document.getElementById('logFrom')?.value;
-    const toVal = document.getElementById('logTo')?.value;
-    const searchVal = (document.getElementById('logSearch')?.value || '').trim();
-    const scopeParts = [filterNames[currentFilter] || 'All Activity'];
-    if (fromVal || toVal) scopeParts.push(`${fromVal || 'Start'} → ${toVal || 'Now'}`);
-    if (searchVal) scopeParts.push(`"${searchVal}"`);
-    setText('printFilterSummary', scopeParts.join(' · '));
-
-    // Snapshot live sidebar telemetry into the executive header bar
+    setText('printFilterSummary', currentFilter === 'all' ? 'All Activity' : currentFilter.toUpperCase());
     setText('printServerStatus', document.getElementById('wsStatusLabel')?.textContent?.trim() || 'Online');
     const simLabel = document.getElementById('cellularStatusLabel')?.textContent?.trim() || 'Standby';
     const simDetails = document.getElementById('cellularDetails')?.textContent?.trim() || '';
     setText('printSimStatus', simDetails ? `${simLabel} (${simDetails})` : simLabel);
     setText('printGoogleStatus', document.getElementById('gauthLabel')?.textContent?.trim() || 'Unknown');
     const waText = document.getElementById('whatsapp-status-content')?.textContent?.trim() || '';
-    setText('printWaStatus', waText.includes('Connected') ? 'Connected & Ready' : waText.includes('Scan QR') ? 'Awaiting QR Scan' : (waText || 'Standby'));
+    setText('printWaStatus', waText || 'Standby');
 
-    // Replace Chart.js canvases with crisp high-DPI images so charts never clip or blank in print/PDF
     Object.entries(charts).forEach(([id, chart]) => {
         const canvas = document.getElementById(id);
         if (!canvas || !chart || typeof chart.toBase64Image !== 'function') return;
@@ -938,9 +928,7 @@ function preparePrintReport() {
             canvas.dataset.prevDisplay = canvas.style.display;
             canvas.style.display = 'none';
             parent.appendChild(img);
-        } catch (err) {
-            console.warn('Print chart snapshot skipped for', id, err);
-        }
+        } catch (_) {}
     });
 }
 
@@ -962,3 +950,47 @@ function printAdminReport() {
 
 window.addEventListener('beforeprint', preparePrintReport);
 window.addEventListener('afterprint', restoreAfterPrint);
+
+// ════════════════════════════════════════════════
+// Wire Input Listeners & Boot
+// ════════════════════════════════════════════════
+const debouncedRenderLogs = debounce(() => renderLogs(true), 150);
+['logSearch', 'logFrom', 'logTo'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', debouncedRenderLogs);
+    el.addEventListener('change', debouncedRenderLogs);
+});
+
+document.getElementById('aptSearch')?.addEventListener('input', debounce(() => renderAppointments(true), 150));
+document.getElementById('recSearch')?.addEventListener('input', debounce(() => renderRecordings(true), 150));
+
+// Close modal on backdrop click or Escape
+document.getElementById('rxModal')?.addEventListener('click', e => {
+    if (e.target.id === 'rxModal') closeRxModal();
+});
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeRxModal();
+});
+
+// Resume fresh sync when returning to the tab
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+        fetchRecordings(true);
+        updateCellularStatus(true);
+    }
+});
+
+// Initial boot
+fetchRecordings(true);
+fetchAppointments(true);
+updateCellularStatus(true);
+checkGoogleAuth();
+fetchAnalytics(true);
+initWebSocket();
+
+setInterval(() => fetchAppointments(false), 60_000);
+setInterval(() => fetchRecordings(false), 20_000);
+setInterval(() => updateCellularStatus(false), 20_000);
+setInterval(() => checkGoogleAuth(), 5 * 60 * 1000);
+setInterval(() => fetchAnalytics(false), 3 * 60 * 1000);

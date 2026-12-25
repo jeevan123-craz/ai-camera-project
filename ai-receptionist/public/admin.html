@@ -3,83 +3,80 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MedGuard Admin Dashboard</title>
+    <title>MedGuard AI — Admin Portal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="admin.css">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
     <div class="dashboard-container">
         <!-- Sidebar -->
-        <aside class="sidebar">
+        <aside class="sidebar" id="sidebar">
             <div class="logo-container">
-                <div class="logo-icon-box">
-                    <span class="logo-pulse"></span>
-                    <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"></path><path d="M12 7v10M7 12h10"></path></svg>
+                <div class="logo-icon-box" aria-hidden="true">
+                    <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"></path>
+                        <path d="M12 7v10M7 12h10"></path>
+                    </svg>
                 </div>
                 <div>
                     <h2>MedGuard <span>AI</span></h2>
-                    <span class="sidebar-sub">Admin Portal v2.5</span>
+                    <span class="sidebar-sub">Operations Portal</span>
                 </div>
             </div>
 
             <nav aria-label="Primary navigation">
                 <a href="/" class="nav-item">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8"></path></svg>Receptionist
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8"></path></svg>
+                    <span>Receptionist</span>
                 </a>
                 <a href="/admin.html" class="nav-item active" id="tab-nav-dashboard">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>Dashboard
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+                    <span>Dashboard</span>
                 </a>
                 <a href="https://openline-cellular-gateway.onrender.com" class="nav-item" id="tab-nav-openline">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"></rect><path d="M11 18h2"></path></svg>SIM Gateway
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"></rect><path d="M11 18h2"></path></svg>
+                    <span>SIM Gateway</span>
                 </a>
                 <a href="/prescription.html" class="nav-item">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 8h4M8 21h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2Z"></path><path d="M9 13h6M9 17h4"></path></svg>Prescriptions
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 8h4M8 21h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2Z"></path><path d="M9 13h6M9 17h4"></path></svg>
+                    <span>Prescriptions</span>
                 </a>
             </nav>
 
             <div class="sidebar-status-group">
                 <div class="status-card">
                     <div class="status-card-head">
-                        <h4>Server Status</h4>
-                    </div>
-                    <div class="status-indicator">
-                        <div class="dot pulse"></div>
-                        <span id="wsStatusLabel">System Online</span>
+                        <h4>Server</h4>
+                        <span class="status-pill" id="wsDotBadge"><span class="dot" id="wsDot"></span><span id="wsStatusLabel">Connecting</span></span>
                     </div>
                 </div>
 
-                <div class="status-card" id="cellular-gateway-card" onclick="openSimGateway()" style="cursor: pointer;" title="Open OpenLine SIM Gateway">
+                <div class="status-card status-card-link" id="cellular-gateway-card" onclick="openSimGateway()" role="button" tabindex="0" title="Open OpenLine SIM Gateway">
                     <div class="status-card-head">
-                        <h4>SIM Voice Gateway</h4>
+                        <h4>SIM Gateway</h4>
+                        <span class="dot" id="cellularDot"></span>
                     </div>
-                    <div class="status-indicator">
-                        <div class="dot pulse" id="cellularDot" style="background: #10b981; box-shadow: 0 0 10px #10b981;"></div>
-                        <span id="cellularStatusLabel">Checking SIM...</span>
-                    </div>
-                    <div id="cellularDetails" style="font-size: 0.75rem; color: #94a3b8; margin-top: 0.4rem;">
-                        Connecting to SIM Gateway…
-                    </div>
+                    <div class="status-main" id="cellularStatusLabel">Checking SIM…</div>
+                    <div class="status-sub" id="cellularDetails">Connecting to gateway…</div>
                 </div>
 
                 <div class="status-card" id="whatsapp-card" style="display: none;">
                     <div class="status-card-head">
-                        <h4>WhatsApp Agent</h4>
+                        <h4>WhatsApp</h4>
                     </div>
-                    <div id="whatsapp-status-content" style="font-size: 0.85rem; color: #94a3b8; text-align: center;">
-                        Checking...
-                    </div>
+                    <div id="whatsapp-status-content" class="status-sub">Checking…</div>
                 </div>
 
                 <div class="status-card" id="google-auth-card">
                     <div class="status-card-head">
                         <h4>Google Services</h4>
+                        <span class="dot" id="gauthDot"></span>
                     </div>
-                    <div class="status-indicator" style="margin-top: 0.3rem;">
-                        <div class="dot" id="gauthDot" style="background: #64748b;"></div>
-                        <span id="gauthLabel" style="font-size: 0.82rem;">Checking…</span>
-                    </div>
-                    <div id="gauthDetail" style="font-size: 0.72rem; color: #64748b; margin-top: 0.3rem;"></div>
-                    <button id="gauthBtn" onclick="startGoogleReauth()" class="reauth-btn">
+                    <div class="status-main" id="gauthLabel">Checking…</div>
+                    <div class="status-sub" id="gauthDetail"></div>
+                    <button id="gauthBtn" onclick="startGoogleReauth()" class="reauth-btn" type="button">
                         Re-authenticate
                     </button>
                 </div>
@@ -89,258 +86,315 @@
         <!-- Main Content -->
         <main class="main-content">
             <div id="view-dashboard">
-            <!-- ══ PRINT-ONLY OFFICIAL CLINICAL LETTERHEAD ══ -->
-            <section class="print-only print-letterhead" aria-label="Report Header">
-                <div class="print-brand">
-                    <div class="print-crest" aria-hidden="true">
-                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 2v20M2 12h20"/>
-                        </svg>
+                <!-- Print-Only Official Clinical Letterhead -->
+                <section class="print-only print-letterhead" aria-label="Report Header">
+                    <div class="print-brand">
+                        <div class="print-crest" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 2v20M2 12h20"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="print-clinic-kicker">MedGuard Health Clinic · Clinical Operations</div>
+                            <h1 class="print-doc-title">Executive Appointments &amp; Telemetry Report</h1>
+                            <div class="print-clinic-address">123 Health Ave, Medical District, NY 10001 &bull; Mon–Fri, 9:00 AM – 6:00 PM</div>
+                        </div>
                     </div>
-                    <div>
-                        <div class="print-clinic-kicker">MedGuard Health Clinic · Clinical Operations</div>
-                        <h1 class="print-doc-title">Executive Appointments &amp; Telemetry Report</h1>
-                        <div class="print-clinic-address">123 Health Ave, Medical District, NY 10001 &bull; Mon–Fri, 9:00 AM – 6:00 PM &bull; Admin Portal v2.5</div>
+                    <div class="print-meta-box">
+                        <div class="print-meta-row"><span>Report ID</span><strong id="printReportId">MGR-000000</strong></div>
+                        <div class="print-meta-row"><span>Generated</span><strong id="printGeneratedAt">—</strong></div>
+                        <div class="print-meta-row"><span>Prepared By</span><strong>Clinic Administration</strong></div>
+                        <div class="print-meta-row"><span>Scope</span><strong id="printFilterSummary">All Activity</strong></div>
                     </div>
-                </div>
-                <div class="print-meta-box">
-                    <div class="print-meta-row"><span>Report ID</span><strong id="printReportId">MGR-000000</strong></div>
-                    <div class="print-meta-row"><span>Generated</span><strong id="printGeneratedAt">—</strong></div>
-                    <div class="print-meta-row"><span>Prepared By</span><strong>Clinic Administration</strong></div>
-                    <div class="print-meta-row"><span>Scope</span><strong id="printFilterSummary">All Activity</strong></div>
-                </div>
-            </section>
+                </section>
 
-            <section class="print-only print-system-strip" aria-label="System Health Summary">
-                <div class="print-sys-item"><span>Core Server</span><strong id="printServerStatus">Online</strong></div>
-                <div class="print-sys-item"><span>SIM Voice Gateway</span><strong id="printSimStatus">—</strong></div>
-                <div class="print-sys-item"><span>Google Workspace</span><strong id="printGoogleStatus">—</strong></div>
-                <div class="print-sys-item"><span>WhatsApp Agent</span><strong id="printWaStatus">—</strong></div>
-            </section>
+                <section class="print-only print-system-strip" aria-label="System Health Summary">
+                    <div class="print-sys-item"><span>Core Server</span><strong id="printServerStatus">Online</strong></div>
+                    <div class="print-sys-item"><span>SIM Voice Gateway</span><strong id="printSimStatus">—</strong></div>
+                    <div class="print-sys-item"><span>Google Workspace</span><strong id="printGoogleStatus">—</strong></div>
+                    <div class="print-sys-item"><span>WhatsApp Agent</span><strong id="printWaStatus">—</strong></div>
+                </section>
 
-            <header class="main-header">
-                <div>
-                    <div class="header-tag">Live Intelligence &amp; Management</div>
-                    <h1>Appointments &amp; System Dashboard</h1>
-                    <p>Real-time sync with Google Calendar, Sheets &amp; WhatsApp &nbsp;<span class="ws-dot" id="wsDot"></span></p>
-                </div>
-                <div class="header-actions">
-                    <button class="print-btn" onclick="printAdminReport()" title="Print or save a professional PDF report">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <polyline points="6 9 6 2 18 2 18 9"></polyline>
-                            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-                            <rect x="6" y="14" width="12" height="8"></rect>
-                        </svg>
-                        <span>Print Report</span>
+                <!-- Top Header -->
+                <header class="main-header">
+                    <div class="header-copy">
+                        <div class="header-kicker">
+                            <span class="live-chip"><span class="live-dot"></span>Live Operations</span>
+                            <span class="sync-stamp" id="lastSyncLabel">Syncing…</span>
+                        </div>
+                        <h1>Clinic Dashboard</h1>
+                        <p>Appointments, cellular AI voice recordings, and real-time clinic activity.</p>
+                    </div>
+                    <div class="header-actions">
+                        <button class="btn-call-primary" type="button" onclick="callPatient('')" title="Place an AI outbound SIM call">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                            <span>Call Patient</span>
+                        </button>
+                        <button class="btn-secondary" type="button" id="refreshBtn" onclick="manualRefresh()">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 5v4h4M4 13a8.1 8.1 0 0 0 15.5 2M20 19v-4h-4"></path></svg>
+                            <span>Refresh</span>
+                        </button>
+                        <button class="btn-dark" type="button" onclick="printAdminReport()" title="Print or save PDF report">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                                <rect x="6" y="14" width="12" height="8"></rect>
+                            </svg>
+                            <span>Print PDF</span>
+                        </button>
+                    </div>
+                </header>
+
+                <!-- KPI Strip -->
+                <section class="stats-row" aria-label="Key metrics">
+                    <div class="stat-card stat-blue" onclick="switchSection('appointments')" role="button" tabindex="0">
+                        <div class="stat-head">
+                            <h3>Total Bookings</h3>
+                            <span class="stat-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                            </span>
+                        </div>
+                        <div class="stat-value" id="total-bookings">0</div>
+                        <span class="stat-sub">Synced with Calendar</span>
+                    </div>
+                    <div class="stat-card stat-teal" onclick="switchSection('appointments')" role="button" tabindex="0">
+                        <div class="stat-head">
+                            <h3>Today</h3>
+                            <span class="stat-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                            </span>
+                        </div>
+                        <div class="stat-value" id="today-bookings">0</div>
+                        <span class="stat-sub">Scheduled today</span>
+                    </div>
+                    <div class="stat-card stat-amber" onclick="switchSection('appointments')" role="button" tabindex="0">
+                        <div class="stat-head">
+                            <h3>Upcoming</h3>
+                            <span class="stat-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+                            </span>
+                        </div>
+                        <div class="stat-value" id="upcoming-bookings">0</div>
+                        <span class="stat-sub">Future consultations</span>
+                    </div>
+                    <div class="stat-card stat-indigo" onclick="switchSection('recordings')" role="button" tabindex="0">
+                        <div class="stat-head">
+                            <h3>SIM Voice Calls</h3>
+                            <span class="stat-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+                            </span>
+                        </div>
+                        <div class="stat-value" id="calls-count">0</div>
+                        <span class="stat-sub">Recorded AI calls</span>
+                    </div>
+                </section>
+
+                <!-- Fast Section Tabs (keeps page crisp and eliminates heavy scroll lag) -->
+                <div class="workspace-tabs" role="tablist" aria-label="Dashboard sections">
+                    <button class="workspace-tab active" role="tab" aria-selected="true" data-section="recordings" onclick="switchSection('recordings')">
+                        Voice Recordings <span class="tab-pill" id="recordingsCountBadge">0</span>
                     </button>
-                    <button class="refresh-btn" onclick="fetchAppointments()">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 5v4h4M4 13a8.1 8.1 0 0 0 15.5 2M20 19v-4h-4"></path></svg><span>Refresh Data</span>
+                    <button class="workspace-tab" role="tab" aria-selected="false" data-section="appointments" onclick="switchSection('appointments')">
+                        Appointments <span class="tab-pill" id="appointmentsCountBadge">0</span>
+                    </button>
+                    <button class="workspace-tab" role="tab" aria-selected="false" data-section="analytics" onclick="switchSection('analytics')">
+                        Analytics <span class="tab-pill" id="analyticsTotalBadge">—</span>
+                    </button>
+                    <button class="workspace-tab" role="tab" aria-selected="false" data-section="activity" onclick="switchSection('activity')">
+                        Live Activity <span class="tab-pill" id="logsCountBadge">0</span>
                     </button>
                 </div>
-            </header>
 
-            <div class="stats-row">
-                <div class="stat-card glow-card stat-indigo">
-                    <div class="stat-head">
-                        <h3>Total Bookings</h3>
-                        <span class="stat-icon">01</span>
+                <!-- ══ VOICE CALL RECORDINGS ══ -->
+                <section class="panel-section active" id="section-recordings" data-section="recordings">
+                    <div class="section-toolbar">
+                        <div>
+                            <h2 class="section-title">Voice Recordings</h2>
+                            <p class="section-desc">Dual-channel 16 kHz SIM call audio &amp; transcripts from Gemini Live.</p>
+                        </div>
+                        <div class="toolbar-controls">
+                            <input id="recSearch" class="search-input" type="search" placeholder="Search caller, phone, transcript…" aria-label="Search recordings">
+                        </div>
                     </div>
-                    <div class="stat-value" id="total-bookings">0</div>
-                    <span class="stat-sub">Lifetime appointments</span>
-                </div>
-                <div class="stat-card glow-card stat-emerald">
-                    <div class="stat-head">
-                        <h3>Today's Bookings</h3>
-                        <span class="stat-icon">02</span>
+                    <div class="card table-container">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Caller</th>
+                                    <th>Phone</th>
+                                    <th>Channel</th>
+                                    <th>Date &amp; Time</th>
+                                    <th>Status</th>
+                                    <th>Audio &amp; Transcript</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recordings-body">
+                                <tr>
+                                    <td colspan="6" class="empty-state">Loading call recordings…</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
-                    <div class="stat-value" id="today-bookings">0</div>
-                    <span class="stat-sub">Scheduled for today</span>
-                </div>
-                <div class="stat-card glow-card stat-amber">
-                    <div class="stat-head">
-                        <h3>Upcoming</h3>
-                        <span class="stat-icon">03</span>
+                </section>
+
+                <!-- ══ SCHEDULED APPOINTMENTS ══ -->
+                <section class="panel-section" id="section-appointments" data-section="appointments">
+                    <div class="section-toolbar">
+                        <div>
+                            <h2 class="section-title">Scheduled Appointments</h2>
+                            <p class="section-desc">Synced directly with Google Calendar. Call patients or issue prescriptions in one click.</p>
+                        </div>
+                        <div class="toolbar-controls">
+                            <input id="aptSearch" class="search-input" type="search" placeholder="Search patient or reason…" aria-label="Search appointments">
+                        </div>
                     </div>
-                    <div class="stat-value" id="upcoming-bookings">0</div>
-                    <span class="stat-sub">Future consultations</span>
-                </div>
-                <div class="stat-card glow-card stat-emerald">
-                    <div class="stat-head">
-                        <h3>SIM Voice Calls</h3>
-                        <span class="stat-icon">04</span>
+                    <div class="card table-container">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Patient</th>
+                                    <th>Date &amp; Time</th>
+                                    <th>Reason / Notes</th>
+                                    <th><span class="screen-only-inline">Actions</span><span class="print-only-inline">Status</span></th>
+                                </tr>
+                            </thead>
+                            <tbody id="appointments-body">
+                                <tr>
+                                    <td colspan="4" class="empty-state">Loading appointments…</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
-                    <div class="stat-value" id="calls-count">0</div>
-                    <span class="stat-sub">Interactive AI calls</span>
-                </div>
+                </section>
+
+                <!-- ══ CLINIC ANALYTICS ══ -->
+                <section class="panel-section" id="section-analytics" data-section="analytics">
+                    <div class="section-toolbar">
+                        <div>
+                            <h2 class="section-title">Clinic Analytics</h2>
+                            <p class="section-desc">Booking volume, doctor workload, peak hours, and patient channels.</p>
+                        </div>
+                    </div>
+                    <div class="analytics-grid">
+                        <div class="card chart-card chart-wide">
+                            <h4>Bookings — Last 14 Days</h4>
+                            <div class="chart-box"><canvas id="chartTrend"></canvas></div>
+                        </div>
+                        <div class="card chart-card">
+                            <h4>Bookings by Doctor</h4>
+                            <div class="chart-box"><canvas id="chartDoctors"></canvas></div>
+                        </div>
+                        <div class="card chart-card">
+                            <h4>Channel Split</h4>
+                            <div class="chart-box"><canvas id="chartMode"></canvas></div>
+                        </div>
+                        <div class="card chart-card">
+                            <h4>Peak Booking Hours</h4>
+                            <div class="chart-box"><canvas id="chartHours"></canvas></div>
+                        </div>
+                        <div class="card chart-card">
+                            <h4>Top Visit Reasons</h4>
+                            <div class="chart-box"><canvas id="chartReasons"></canvas></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ══ LIVE ACTIVITY ══ -->
+                <section class="panel-section" id="section-activity" data-section="activity">
+                    <div class="section-toolbar">
+                        <div>
+                            <h2 class="section-title">Live Activity Stream</h2>
+                            <p class="section-desc">Real-time events across SIM calls, WhatsApp, and web receptionist.</p>
+                        </div>
+                    </div>
+
+                    <div class="activity-controls card">
+                        <div class="filter-pills">
+                            <button class="log-filter-btn active" type="button" data-filter="all" onclick="setLogFilter('all', this)">All</button>
+                            <button class="log-filter-btn" type="button" data-filter="calls" onclick="setLogFilter('calls', this)">Calls</button>
+                            <button class="log-filter-btn" type="button" data-filter="user" onclick="setLogFilter('user', this)">Patients</button>
+                            <button class="log-filter-btn" type="button" data-filter="ai" onclick="setLogFilter('ai', this)">AI</button>
+                            <button class="log-filter-btn" type="button" data-filter="whatsapp" onclick="setLogFilter('whatsapp', this)">WhatsApp</button>
+                        </div>
+                        <div class="filter-inputs">
+                            <input id="logSearch" class="search-input" type="search" placeholder="Search caller, text, or call ID…" aria-label="Search call activity">
+                            <div class="date-range">
+                                <label for="logFrom">From</label>
+                                <input id="logFrom" class="date-input" type="date" aria-label="Filter activity from date">
+                                <label for="logTo">To</label>
+                                <input id="logTo" class="date-input" type="date" aria-label="Filter activity through date">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card logs-box" id="logsBox">
+                        <div class="activity-empty">Waiting for activity…</div>
+                    </div>
+                </section>
+
+                <!-- Print-Only Executive Sign-Off Footer -->
+                <footer class="print-only print-footer">
+                    <div class="print-footer-note">
+                        <strong>CONFIDENTIAL CLINICAL OPERATIONS DOCUMENT</strong> — Generated automatically by MedGuard AI Admin Portal. Contains patient scheduling and telephony telemetry intended solely for authorized clinic personnel.
+                    </div>
+                    <div class="print-signatures">
+                        <div class="print-sig-col">
+                            <div class="print-sig-line"></div>
+                            <span>Reviewed By (Clinic Administrator)</span>
+                        </div>
+                        <div class="print-sig-col">
+                            <div class="print-sig-line"></div>
+                            <span>Medical Director Verification</span>
+                        </div>
+                        <div class="print-sig-col">
+                            <div class="print-sig-line"></div>
+                            <span>Date &amp; Official Stamp</span>
+                        </div>
+                    </div>
+                </footer>
             </div>
-
-            <!-- ══ ANALYTICS SECTION ══ -->
-            <div class="analytics-section">
-                <div class="doctors-header">
-                    <div class="doctors-title">Clinic Analytics</div>
-                    <span class="doctors-badge" id="analyticsTotalBadge">—</span>
-                </div>
-                <div class="analytics-grid">
-                    <div class="chart-card glow-card chart-wide">
-                        <h4>Bookings — last 14 days</h4>
-                        <div class="chart-box"><canvas id="chartTrend"></canvas></div>
-                    </div>
-                    <div class="chart-card glow-card">
-                        <h4>Bookings by doctor</h4>
-                        <div class="chart-box"><canvas id="chartDoctors"></canvas></div>
-                    </div>
-                    <div class="chart-card glow-card">
-                        <h4>Channel split</h4>
-                        <div class="chart-box"><canvas id="chartMode"></canvas></div>
-                    </div>
-                    <div class="chart-card glow-card">
-                        <h4>Peak booking hours</h4>
-                        <div class="chart-box"><canvas id="chartHours"></canvas></div>
-                    </div>
-                    <div class="chart-card glow-card">
-                        <h4>Top visit reasons</h4>
-                        <div class="chart-box"><canvas id="chartReasons"></canvas></div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ══ APPOINTMENTS TABLE ══ -->
-            <div class="table-section" style="margin-top: 2rem;">
-                <div class="doctors-header">
-                    <div class="doctors-title">Scheduled Appointments</div>
-                </div>
-                <div class="table-container glow-card">
-                    <table class="glass-table">
-                        <thead>
-                            <tr>
-                                <th>Patient Name</th>
-                                <th>Date &amp; Time</th>
-                                <th>Reason / Symptoms</th>
-                                <th><span class="screen-only-inline">Status / Action</span><span class="print-only-inline">Status</span></th>
-                            </tr>
-                        </thead>
-                        <tbody id="appointments-body">
-                            <tr>
-                                <td colspan="4" class="loading-state">Loading appointments...</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- ══ VOICE CALL RECORDINGS & AUDIO LOGS ══ -->
-            <div class="recordings-section" style="margin-top: 2rem;">
-                <div class="doctors-header">
-                    <div class="doctors-title">Voice Recordings</div>
-                    <span class="doctors-badge" id="recordingsCountBadge">0 Calls</span>
-                </div>
-                <div class="table-container glow-card">
-                    <table class="glass-table">
-                        <thead>
-                            <tr>
-                                <th>Patient Name</th>
-                                <th>Phone Number</th>
-                                <th>Call Type &amp; Voice</th>
-                                <th>Date &amp; Time</th>
-                                <th>Status</th>
-                                <th>Voice Audio</th>
-                            </tr>
-                        </thead>
-                        <tbody id="recordings-body">
-                            <tr>
-                                <td colspan="6" class="loading-state">No call recordings are available yet.</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- ══ LIVE LOGS SECTION ══ -->
-            <div class="logs-section">
-                <div class="logs-header">
-                    <div class="logs-title">Activity</div>
-                    <span class="logs-badge" id="logsCountBadge">0</span>
-                </div>
-
-                <div class="log-filter-row">
-                    <button class="log-filter-btn active" data-filter="all" onclick="setLogFilter('all', this)">All Activity</button>
-                    <button class="log-filter-btn" data-filter="calls" onclick="setLogFilter('calls', this)">Calls</button>
-                    <button class="log-filter-btn" data-filter="user" onclick="setLogFilter('user', this)">Patients</button>
-                    <button class="log-filter-btn" data-filter="ai" onclick="setLogFilter('ai', this)">AI Responses</button>
-                    <button class="log-filter-btn" data-filter="whatsapp" onclick="setLogFilter('whatsapp', this)">WhatsApp</button>
-                </div>
-                <div class="log-filter-row" style="align-items:center; gap:.5rem; flex-wrap:wrap; margin-top:.75rem;">
-                    <input id="logSearch" class="form-control" type="search" placeholder="Search caller, text, or call ID" aria-label="Search call activity" style="max-width:280px;">
-                    <label for="logFrom" style="color:#475569; font-size:0.82rem; font-weight:600;">From</label><input id="logFrom" class="form-control" type="date" aria-label="Filter activity from date" style="max-width:170px;">
-                    <label for="logTo" style="color:#475569; font-size:0.82rem; font-weight:600;">To</label><input id="logTo" class="form-control" type="date" aria-label="Filter activity through date" style="max-width:170px;">
-                </div>
-
-                <div class="logs-box glow-card" id="logsBox">
-                    <div class="activity-empty">Waiting for activity…</div>
-                </div>
-            </div>
-
-            <!-- ══ PRINT-ONLY EXECUTIVE SIGN-OFF FOOTER ══ -->
-            <footer class="print-only print-footer">
-                <div class="print-footer-note">
-                    <strong>CONFIDENTIAL CLINICAL OPERATIONS DOCUMENT</strong> — Generated automatically by MedGuard AI Admin Portal v2.5. Contains patient scheduling and telephony telemetry intended solely for authorized clinic personnel.
-                </div>
-                <div class="print-signatures">
-                    <div class="print-sig-col">
-                        <div class="print-sig-line"></div>
-                        <span>Reviewed By (Clinic Administrator)</span>
-                    </div>
-                    <div class="print-sig-col">
-                        <div class="print-sig-line"></div>
-                        <span>Medical Director Verification</span>
-                    </div>
-                    <div class="print-sig-col">
-                        <div class="print-sig-line"></div>
-                        <span>Date &amp; Official Stamp</span>
-                    </div>
-                </div>
-            </footer>
-            </div> <!-- /#view-dashboard -->
-
         </main>
     </div>
 
     <!-- Write Prescription Modal -->
-    <div class="modal" id="rxModal">
+    <div class="modal" id="rxModal" role="dialog" aria-modal="true" aria-labelledby="rxModalTitle">
         <div class="modal-content">
             <div class="modal-header">
-                <h3 class="modal-title">Write Prescription</h3>
-                <button class="close-btn" onclick="closeRxModal()">&times;</button>
+                <h3 class="modal-title" id="rxModalTitle">Write Prescription</h3>
+                <button class="close-btn" type="button" onclick="closeRxModal()" aria-label="Close modal">&times;</button>
             </div>
             <form id="rxForm" onsubmit="submitPrescription(event)">
                 <input type="hidden" id="rxPatientName">
                 <input type="hidden" id="rxAppointmentDate">
                 <div class="form-group">
-                    <label>Patient</label>
+                    <label for="rxPatientDisplay">Patient</label>
                     <input type="text" id="rxPatientDisplay" class="form-control" disabled>
                 </div>
                 <div class="form-group">
-                    <label>Patient Email <span style="color:#64748b; font-weight:400;">(optional — sends this prescription to their inbox)</span></label>
+                    <label for="rxPatientEmail">Patient Email <span class="label-hint">(optional — emails prescription directly)</span></label>
                     <input type="email" id="rxPatientEmail" class="form-control" placeholder="patient@example.com">
                 </div>
                 <div class="form-group">
-                    <label>Diagnosis</label>
+                    <label for="rxDiagnosis">Diagnosis</label>
                     <input type="text" id="rxDiagnosis" class="form-control" placeholder="e.g. Viral Fever" required>
                 </div>
                 <div class="form-group">
-                    <label>Medicines (Format: Name | Dosage | Duration | Instructions. One per line)</label>
+                    <label for="rxMedicines">Medicines <span class="label-hint">(Name | Dosage | Duration | Instructions — one per line)</span></label>
                     <textarea id="rxMedicines" class="form-control" rows="4" placeholder="Paracetamol 500mg | 1 tab | 5 days | After meals&#10;Vitamin C | 1 tab | 7 days | Morning" required></textarea>
                 </div>
                 <div class="form-group">
-                    <label>Doctor's Notes</label>
-                    <textarea id="rxNotes" class="form-control" rows="2" placeholder="Drink plenty of water..." required></textarea>
+                    <label for="rxNotes">Doctor's Notes</label>
+                    <textarea id="rxNotes" class="form-control" rows="2" placeholder="Drink plenty of water…" required></textarea>
                 </div>
-                <button type="submit" class="btn-primary" id="rxSubmitBtn">Publish Prescription</button>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" onclick="closeRxModal()">Cancel</button>
+                    <button type="submit" class="btn-primary" id="rxSubmitBtn">Publish Prescription</button>
+                </div>
             </form>
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-    <script src="admin.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+    <script src="admin.js" defer></script>
 </body>
 </html>
