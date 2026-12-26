@@ -18,8 +18,8 @@
                     <img src="/compass-logo.svg" alt="Compass" class="brand-svg-img">
                 </div>
                 <div>
-                    <h2>Compass</h2>
-                    <span class="sidebar-sub">Axis Voice OS</span>
+                    <h2 id="sidebarBrandName">Compass</h2>
+                    <span class="sidebar-sub" id="sidebarBrandSub">Axis Voice OS</span>
                 </div>
             </div>
 
@@ -28,13 +28,17 @@
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8"></path></svg>
                     <span>Receptionist</span>
                 </a>
-                <a href="/admin.html" class="nav-item active" id="tab-nav-dashboard">
+                <a href="/admin.html" class="nav-item active" id="tab-nav-dashboard" onclick="openPrimaryView('dashboard'); return false;">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
                     <span>Dashboard</span>
                 </a>
                 <a href="https://openline-cellular-gateway.onrender.com" class="nav-item" id="tab-nav-openline">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"></rect><path d="M11 18h2"></path></svg>
                     <span>SIM Gateway</span>
+                </a>
+                <a href="#settings" class="nav-item" id="tab-nav-settings" onclick="openPrimaryView('settings'); return false;">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                    <span>Settings &amp; MCP</span>
                 </a>
             </nav>
 
@@ -72,6 +76,19 @@
                     <button id="gauthBtn" onclick="startGoogleReauth()" class="reauth-btn" type="button">
                         Re-authenticate
                     </button>
+                </div>
+
+                <div class="status-card admin-user-card" id="adminUserCard" style="display:none;">
+                    <div class="admin-user-row">
+                        <div class="admin-avatar" id="adminUserAvatar">A</div>
+                        <div class="admin-user-meta">
+                            <div class="admin-user-name" id="adminUserName">Administrator</div>
+                            <div class="admin-user-email" id="adminUserEmail">—</div>
+                        </div>
+                    </div>
+                    <a id="adminUsersSheetLink" class="sheet-mini-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none;">
+                        Open Admin Users Sheet &#8599;
+                    </a>
                 </div>
 
                 <button class="logout-btn" type="button" onclick="logoutAdmin()" title="Sign out and lock admin portal">
@@ -120,8 +137,8 @@
                             <span class="live-chip"><span class="live-dot"></span>Always-On Operations</span>
                             <span class="sync-stamp" id="lastSyncLabel">Syncing…</span>
                         </div>
-                        <h1>Compass <em>Command</em></h1>
-                        <p>Axis AI cellular calling, permanent cloud recordings, and live clinic scheduling.</p>
+                        <h1 id="headerBrandTitle">Compass <em>Command</em></h1>
+                        <p id="headerBrandTagline">Axis AI cellular calling, permanent cloud recordings, and live clinic scheduling.</p>
                     </div>
                     <div class="header-actions">
                         <button class="btn-call-primary" type="button" onclick="openDialerTab()" title="Open SIM Phone Dialer">
@@ -203,6 +220,9 @@
                     </button>
                     <button class="workspace-tab" role="tab" aria-selected="false" data-section="analytics" onclick="switchSection('analytics')">
                         Analytics <span class="tab-pill" id="analyticsTotalBadge">—</span>
+                    </button>
+                    <button class="workspace-tab" role="tab" aria-selected="false" data-section="latency" onclick="switchSection('latency')">
+                        Latency <span class="tab-pill" id="latencyTabPill">—</span>
                     </button>
                     <button class="workspace-tab" role="tab" aria-selected="false" data-section="activity" onclick="switchSection('activity')">
                         Live Activity <span class="tab-pill" id="logsCountBadge">0</span>
@@ -460,11 +480,11 @@
                             <div class="card ai-card">
                                 <div class="ai-card-head">
                                     <h3>Clinic Greeting &amp; Instructions</h3>
-                                    <span class="cell-sub" id="aiPromptCharCount">0 / 4000</span>
+                                    <span class="cell-sub" id="aiPromptCharCount">0 / 24000</span>
                                 </div>
                                 <div class="form-group">
                                     <label for="aiOwnerName">Clinic / Receptionist Owner Name</label>
-                                    <input type="text" id="aiOwnerName" class="form-control" maxlength="80" placeholder="Compass Health Clinic">
+                                    <input type="text" id="aiOwnerName" class="form-control" maxlength="120" placeholder="Compass Health Clinic">
                                 </div>
                                 <div class="preset-row">
                                     <span class="preset-label">Quick Presets:</span>
@@ -474,7 +494,7 @@
                                 </div>
                                 <div class="form-group">
                                     <label for="aiAboutPrompt">Live System Prompt &amp; Greeting Behavior</label>
-                                    <textarea id="aiAboutPrompt" class="form-control prompt-textarea" rows="6" maxlength="4000" placeholder="Describe clinic hours, doctors, greeting style, and how the AI should assist callers…"></textarea>
+                                    <textarea id="aiAboutPrompt" class="form-control prompt-textarea" rows="6" maxlength="24000" placeholder="Describe clinic hours, doctors, greeting style, and how the AI should assist callers…"></textarea>
                                 </div>
                                 <div class="ai-save-row">
                                     <span class="cell-sub" id="aiSaveHint">Applies immediately to the next call.</span>
@@ -587,6 +607,77 @@
                     </div>
                 </section>
 
+                <!-- ══ PER-CALL & INTERVAL LATENCY MONITOR ══ -->
+                <section class="panel-section" id="section-latency" data-section="latency">
+                    <div class="section-toolbar">
+                        <div>
+                            <h2 class="section-title">Call Latency Monitor</h2>
+                            <p class="section-desc">Real-time end-to-end voice turn latency, Gemini Live connection setup, first greeting, and tool execution time per call across intervals.</p>
+                        </div>
+                        <div class="toolbar-controls" style="flex-wrap:wrap;">
+                            <div class="interval-pills" role="group" aria-label="Latency time interval">
+                                <button type="button" class="interval-btn" data-range="1h" onclick="setLatencyRange('1h', this)">1H</button>
+                                <button type="button" class="interval-btn" data-range="6h" onclick="setLatencyRange('6h', this)">6H</button>
+                                <button type="button" class="interval-btn active" data-range="24h" onclick="setLatencyRange('24h', this)">24H</button>
+                                <button type="button" class="interval-btn" data-range="7d" onclick="setLatencyRange('7d', this)">7D</button>
+                                <button type="button" class="interval-btn" data-range="30d" onclick="setLatencyRange('30d', this)">30D</button>
+                                <button type="button" class="interval-btn" data-range="all" onclick="setLatencyRange('all', this)">All</button>
+                            </div>
+                            <button class="btn-secondary" type="button" onclick="fetchLatency(true)">Refresh</button>
+                        </div>
+                    </div>
+
+                    <div class="usage-kpi-grid" style="margin-bottom:1rem;">
+                        <div class="usage-kpi">
+                            <span class="usage-kpi-label">Avg Turn Latency</span>
+                            <strong class="usage-kpi-val" id="latAvgMs">—</strong>
+                            <span class="usage-kpi-sub" id="latTurnsSub">0 calls · 0 turns measured</span>
+                        </div>
+                        <div class="usage-kpi">
+                            <span class="usage-kpi-label">P95 Latency</span>
+                            <strong class="usage-kpi-val" id="latP95Ms">—</strong>
+                            <span class="usage-kpi-sub" id="latP95Rating">95th percentile voice response</span>
+                        </div>
+                        <div class="usage-kpi">
+                            <span class="usage-kpi-label">Fastest / Peak</span>
+                            <strong class="usage-kpi-val" id="latMinMaxMs">—</strong>
+                            <span class="usage-kpi-sub">Min ↔ Max turn response</span>
+                        </div>
+                        <div class="usage-kpi">
+                            <span class="usage-kpi-label">Connect &amp; Greeting</span>
+                            <strong class="usage-kpi-val" id="latConnectGreetingMs">—</strong>
+                            <span class="usage-kpi-sub" id="latToolSub">Avg tool call: —</span>
+                        </div>
+                    </div>
+
+                    <div class="card chart-card" style="margin-bottom:1rem;">
+                        <h4 id="latencyChartHeading">Voice Response Latency Trend (Last 24H)</h4>
+                        <div class="chart-box" style="height:240px;"><canvas id="chartLatency"></canvas></div>
+                    </div>
+
+                    <div class="card table-container">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Caller</th>
+                                    <th>Time</th>
+                                    <th>Turns</th>
+                                    <th>Connect</th>
+                                    <th>Greeting</th>
+                                    <th>Avg Turn</th>
+                                    <th>P95</th>
+                                    <th>Peak</th>
+                                    <th>Tool</th>
+                                    <th>Speed</th>
+                                </tr>
+                            </thead>
+                            <tbody id="latency-calls-body">
+                                <tr><td colspan="10" class="empty-state">Loading latency telemetry…</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
                 <!-- ══ LIVE ACTIVITY ══ -->
                 <section class="panel-section" id="section-activity" data-section="activity">
                     <div class="section-toolbar">
@@ -640,6 +731,236 @@
                         </div>
                     </div>
                 </footer>
+            </div>
+
+            <!-- ══════════════════════════════════════════════════════════════ -->
+            <!-- SETTINGS & MCP WORKSPACE (Opened from Left Navigation Bar)     -->
+            <!-- ══════════════════════════════════════════════════════════════ -->
+            <div id="view-settings" style="display:none;">
+                <header class="main-header">
+                    <div class="header-copy">
+                        <div class="header-kicker">
+                            <span class="live-chip"><span class="live-dot"></span>Universal AI Config &amp; MCP</span>
+                            <span class="sync-stamp" id="settingsSyncBadge">Loading profile…</span>
+                        </div>
+                        <h1>Business <em>Settings</em> &amp; MCP Server</h1>
+                        <p>Reconfigure everything (Hospital → Hardware Shop, Salon, Store, or any business) via external AI JSON format, visual controls, or direct MCP agent connection — synced live to OpenLine.</p>
+                    </div>
+                    <div class="header-actions">
+                        <button class="btn-secondary" type="button" onclick="openPrimaryView('dashboard')">&#8592; Back to Dashboard</button>
+                        <button class="btn-secondary" type="button" onclick="loadBusinessSettings(true)">Reload</button>
+                        <button class="btn-call-primary" type="button" id="topSaveSettingsBtn" onclick="saveVisualBusinessSettings()">Save &amp; Sync OpenLine</button>
+                    </div>
+                </header>
+
+                <!-- 1. External AI JSON Format Schema & Loader -->
+                <div class="settings-split-grid">
+                    <div class="card settings-card">
+                        <div class="ai-card-head">
+                            <div>
+                                <h3>1. Required JSON Format (For Any External AI)</h3>
+                                <p class="section-desc">Give only this JSON format to Claude, ChatGPT, or any external AI agent — the external agent fills all content for your business.</p>
+                            </div>
+                        </div>
+                        <pre class="code-box" id="formatSpecPre">Loading JSON format…</pre>
+                        <div class="settings-btn-row">
+                            <button type="button" class="btn-dark" onclick="copyFormatSpec()">Copy Format JSON</button>
+                            <button type="button" class="btn-secondary" onclick="downloadFormatSpec()">Download Format (.json)</button>
+                            <button type="button" class="btn-secondary" onclick="exportCurrentProfileJson()">Export Active JSON</button>
+                        </div>
+                    </div>
+
+                    <div class="card settings-card">
+                        <div class="ai-card-head">
+                            <div>
+                                <h3>2. Load External AI Output &amp; Apply Live</h3>
+                                <p class="section-desc">Paste the JSON generated by Claude / your external AI (raw or markdown code block). Applying updates Compass and pushes directly to the OpenLine phone app.</p>
+                            </div>
+                        </div>
+                        <textarea id="settingsImportJson" class="form-control code-textarea" rows="13" placeholder='{ "schemaVersion": "compass_business_profile_v1", "brandName": "...", "businessName": "...", "businessType": "Hardware Shop", ... }'></textarea>
+                        <div class="settings-btn-row" style="justify-content:space-between;">
+                            <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+                                <label class="btn-secondary" style="cursor:pointer;">
+                                    Upload .json
+                                    <input type="file" id="settingsJsonFileInput" accept=".json,application/json" style="display:none;" onchange="handleProfileFileUpload(event)">
+                                </label>
+                                <button type="button" class="btn-secondary" onclick="resetBusinessProfile()">Reset Default</button>
+                            </div>
+                            <button type="button" class="btn-call-primary" id="importJsonBtn" onclick="importBusinessProfileJson()">Apply JSON to Compass &amp; OpenLine</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Live MCP Server Card -->
+                <div class="card settings-card" style="margin-top:1rem;">
+                    <div class="section-toolbar" style="margin-bottom:0.8rem;">
+                        <div>
+                            <h2 class="section-title">3. Live MCP Server (Let AI Agents Modify Everything Automatically)</h2>
+                            <p class="section-desc">Connect Claude Desktop, Cursor, Antigravity, or any MCP-compatible AI agent to read the format schema, switch business types, edit catalog/prices/voice, check latency, and sync directly to OpenLine.</p>
+                        </div>
+                        <div class="toolbar-controls">
+                            <span class="badge badge-success" id="mcpStatusBadge">MCP Live · 11 Tools</span>
+                            <button type="button" class="btn-secondary" onclick="testMcpServer()">Test MCP Server</button>
+                        </div>
+                    </div>
+
+                    <div class="mcp-meta-grid">
+                        <div class="mcp-meta-box">
+                            <span class="usage-kpi-label">Remote MCP Endpoint (Streamable HTTP)</span>
+                            <div class="mcp-copy-row">
+                                <code id="mcpEndpointDisplay">—</code>
+                                <button type="button" class="btn-rx" onclick="copyTextEl('mcpEndpointDisplay', 'MCP URL copied!')">Copy</button>
+                            </div>
+                        </div>
+                        <div class="mcp-meta-box">
+                            <span class="usage-kpi-label">Bearer Auth Token</span>
+                            <div class="mcp-copy-row">
+                                <code id="mcpTokenDisplay" data-masked="true">••••••••••••••••</code>
+                                <button type="button" class="btn-rx" id="toggleMcpTokenBtn" onclick="toggleMcpTokenMask()">Show</button>
+                                <button type="button" class="btn-rx" onclick="copyMcpToken()">Copy</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mcp-config-tabs">
+                        <button type="button" class="interval-btn active" data-mcp-tab="http" onclick="switchMcpConfigTab('http', this)">Remote HTTP MCP (Antigravity / Cursor)</button>
+                        <button type="button" class="interval-btn" data-mcp-tab="stdio" onclick="switchMcpConfigTab('stdio', this)">Local Stdio Bridge (Claude Desktop · mcp-server.js)</button>
+                        <button type="button" class="btn-rx" style="margin-left:auto;" onclick="copyMcpConfigSnippet()">Copy Client Config</button>
+                    </div>
+                    <pre class="code-box code-box-compact" id="mcpConfigSnippetPre">Loading MCP client configuration…</pre>
+
+                    <details class="transcript-box" style="margin-top:0.75rem;">
+                        <summary id="mcpToolsSummary">View all MCP Tools &amp; Resources</summary>
+                        <div id="mcpToolsList" class="mcp-tools-grid"></div>
+                    </details>
+                </div>
+
+                <!-- 3. Full Visual Business & OpenLine Editor -->
+                <div class="card settings-card" style="margin-top:1rem;">
+                    <div class="section-toolbar" style="margin-bottom:0.9rem;">
+                        <div>
+                            <h2 class="section-title">4. Direct Business &amp; OpenLine Editor</h2>
+                            <p class="section-desc">Inspect or edit any loaded field directly. Changes persist to Cloudflare KV and immediately update your OpenLine phone AI and web assistant.</p>
+                        </div>
+                        <div class="toolbar-controls">
+                            <button type="button" class="btn-secondary" onclick="forceSyncOpenLine()">Force Sync OpenLine</button>
+                            <button type="button" class="btn-call-primary" id="saveSettingsBtn" onclick="saveVisualBusinessSettings()">Save &amp; Sync Everything</button>
+                        </div>
+                    </div>
+
+                    <div class="settings-form-grid">
+                        <div class="form-group">
+                            <label for="cfgBrandName">Brand Name (Short)</label>
+                            <input type="text" id="cfgBrandName" class="form-control" placeholder="e.g. Compass or Sri Murugan Hardware">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgBusinessName">Full Business Name (Synced to OpenLine)</label>
+                            <input type="text" id="cfgBusinessName" class="form-control" placeholder="e.g. Sri Murugan Hardware & Tools">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgBusinessType">Business Type / Industry</label>
+                            <input type="text" id="cfgBusinessType" class="form-control" placeholder="e.g. Hardware Shop, Hospital / Clinic, Salon">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgAgentName">AI Agent Name</label>
+                            <input type="text" id="cfgAgentName" class="form-control" placeholder="e.g. Axis or Kavi">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgAgentRole">AI Agent Role</label>
+                            <input type="text" id="cfgAgentRole" class="form-control" placeholder="e.g. Hardware Store Assistant or Receptionist">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgPhone">Contact Phone</label>
+                            <input type="text" id="cfgPhone" class="form-control" placeholder="+91 ...">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgHours">Operating Hours</label>
+                            <input type="text" id="cfgHours" class="form-control" placeholder="Mon–Sat 9:00 AM – 8:30 PM">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgLanguages">Languages &amp; Speaking Style</label>
+                            <input type="text" id="cfgLanguages" class="form-control" placeholder="English & natural spoken Tamil">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgVoice">OpenLine Gemini Live Voice</label>
+                            <select id="cfgVoice" class="form-control">
+                                <option value="Aoede">Aoede (Warm · Breezy)</option>
+                                <option value="Kore">Kore (Firm · Professional)</option>
+                                <option value="Leda">Leda (Friendly · Bright)</option>
+                                <option value="Zephyr">Zephyr (Clear · Crisp)</option>
+                                <option value="Puck">Puck (Upbeat · Energetic)</option>
+                                <option value="Charon">Charon (Calm · Informative)</option>
+                                <option value="Fenrir">Fenrir (Expressive · Warm)</option>
+                                <option value="Orus">Orus (Deep · Confident)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgBookingLabel">Booking / Order Label</label>
+                            <input type="text" id="cfgBookingLabel" class="form-control" placeholder="Appointment / Order / Site Visit">
+                        </div>
+                        <div class="form-group settings-span-2">
+                            <label for="cfgTagline">Portal Tagline</label>
+                            <input type="text" id="cfgTagline" class="form-control" placeholder="Short description shown on dashboard & web chat">
+                        </div>
+                        <div class="form-group settings-span-2">
+                            <label for="cfgGreeting">Opening Greeting (Spoken When Phone Connects)</label>
+                            <input type="text" id="cfgGreeting" class="form-control" placeholder="Exact opening line">
+                        </div>
+                        <div class="form-group settings-span-2">
+                            <label for="cfgAddress">Physical Address &amp; Landmarks</label>
+                            <input type="text" id="cfgAddress" class="form-control" placeholder="Street, Area, City, Parking / Directions">
+                        </div>
+                    </div>
+
+                    <div class="settings-toggle-strip">
+                        <label class="settings-toggle-item">
+                            <span><strong>Auto-Answer Incoming SIM Calls</strong><small>Automatically pick up and hand calls to your AI on OpenLine</small></span>
+                            <span class="switch"><input type="checkbox" id="cfgAutoAnswer"><span class="switch-slider"></span></span>
+                        </label>
+                        <label class="settings-toggle-item">
+                            <span><strong>Enable Calendar Scheduling / Orders</strong><small>Allow AI to book appointments, callbacks, or site visits</small></span>
+                            <span class="switch"><input type="checkbox" id="cfgBookingEnabled"><span class="switch-slider"></span></span>
+                        </label>
+                    </div>
+
+                    <!-- Dynamic Catalog / Products / Services Table -->
+                    <div class="settings-subblock">
+                        <div class="ai-card-head">
+                            <h3>Catalog / Products / Services</h3>
+                            <button type="button" class="btn-rx" onclick="addSettingsCatalogRow()">+ Add Item</button>
+                        </div>
+                        <div id="cfgCatalogList" class="dynamic-rows-list"></div>
+                    </div>
+
+                    <!-- Dynamic Staff / Counters / Specialists -->
+                    <div class="settings-subblock">
+                        <div class="ai-card-head">
+                            <h3>Team / Specialists / Counters</h3>
+                            <button type="button" class="btn-rx" onclick="addSettingsStaffRow()">+ Add Person / Counter</button>
+                        </div>
+                        <div id="cfgStaffList" class="dynamic-rows-list"></div>
+                    </div>
+
+                    <div class="settings-form-grid" style="margin-top:0.85rem;">
+                        <div class="form-group">
+                            <label for="cfgPolicies">Policies &amp; FAQs <span class="label-hint">(one per line)</span></label>
+                            <textarea id="cfgPolicies" class="form-control" rows="4" placeholder="One policy, warranty, delivery, or FAQ per line…"></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgEmergencyRule">Urgent / Emergency Rule <span class="label-hint">(optional)</span></label>
+                            <textarea id="cfgEmergencyRule" class="form-control" rows="4" placeholder="Special handling for urgent calls or leave blank…"></textarea>
+                        </div>
+                        <div class="form-group settings-span-2">
+                            <label for="cfgCustomInstructions">Additional AI Instructions</label>
+                            <textarea id="cfgCustomInstructions" class="form-control" rows="3" placeholder="Any extra quoting, tone, or workflow instructions…"></textarea>
+                        </div>
+                    </div>
+
+                    <details class="transcript-box" style="margin-top:0.75rem;">
+                        <summary>Preview Exact Compiled Prompt Synced to OpenLine</summary>
+                        <pre class="code-box code-box-compact" id="compiledPromptPreview" style="margin-top:0.5rem;">—</pre>
+                    </details>
+                </div>
             </div>
         </main>
     </div>

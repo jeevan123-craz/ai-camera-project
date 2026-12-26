@@ -173,12 +173,27 @@ async function sendPrescriptionEmail(toEmail, { patientName, doctorName, diagnos
     return sendRaw(toEmail, '📋 Your Prescription — Compass Health Clinic', wrapEmailShell('Prescription Ready', '', body));
 }
 
+async function sendVerificationOtpEmail(toEmail, { name = 'there', code }) {
+    if (!isValidEmail(toEmail) || !code) return false;
+    const body = `
+        <p style="margin:0 0 16px;">Hi ${escapeHtml(name)},</p>
+        <p style="margin:0 0 18px;">Use this verification code to finish setting up your <strong>Compass Admin</strong> account:</p>
+        <div style="background:#f8fafc; border:1.5px dashed #111318; border-radius:12px; padding:18px; text-align:center; margin-bottom:20px;">
+            <div style="font-size:11px; letter-spacing:1.4px; text-transform:uppercase; color:#64748b;">Verification Code</div>
+            <div style="font-size:30px; font-weight:800; letter-spacing:6px; font-family:monospace; color:#111318; margin-top:6px;">${escapeHtml(code)}</div>
+        </div>
+        <p style="margin:0; font-size:13px; color:#64748b;">This code expires in 10 minutes. If you didn't request access to Compass Admin, you can safely ignore this email.</p>
+    `;
+    return sendRaw(toEmail, `${code} is your Compass Admin verification code`, wrapEmailShell('Email Verification', '', body));
+}
+
 module.exports = {
     sendAppointmentConfirmation,
     sendPrescriptionEmail,
     sendLocationEmail,
     sendClinicLocation,
     sendPatientNotice,
+    sendVerificationOtpEmail,
     tokenFromEventId,
     isValidEmail,
 };

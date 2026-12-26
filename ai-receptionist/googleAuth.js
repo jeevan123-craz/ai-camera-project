@@ -44,9 +44,7 @@ function hasCredentials() {
     return Boolean(process.env.GOOGLE_CREDENTIALS_JSON) || fs.existsSync(CREDENTIALS_PATH);
 }
 
-function getAuthClient() {
-    if (sharedClient) return sharedClient;
-
+function createFreshOAuthClient() {
     const credentials = loadCredentialsJson();
     const config = credentials.web || credentials.installed;
     if (!config) throw new Error('Invalid Google OAuth credentials JSON');
@@ -56,8 +54,12 @@ function getAuthClient() {
         (process.env.APP_BASE_URL
             ? `${process.env.APP_BASE_URL.replace(/\/+$/, '')}/oauth2callback`
             : redirect_uris[0]);
+    return new google.auth.OAuth2(client_id, client_secret, redirectUri);
+}
 
-    sharedClient = new google.auth.OAuth2(client_id, client_secret, redirectUri);
+function getAuthClient() {
+    if (sharedClient) return sharedClient;
+    sharedClient = createFreshOAuthClient();
 
     try {
         const token = loadInitialToken();
@@ -100,4 +102,4 @@ async function hydrateTokenFromCloud() {
     }
 }
 
-module.exports = { getAuthClient, saveToken, hydrateTokenFromCloud, hasCredentials, SCOPES, TOKEN_PATH };
+module.exports = { getAuthClient, createFreshOAuthClient, saveToken, hydrateTokenFromCloud, hasCredentials, SCOPES, TOKEN_PATH };

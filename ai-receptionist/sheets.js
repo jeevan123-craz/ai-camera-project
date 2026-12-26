@@ -10,6 +10,9 @@ const auth = getAuthClient();
 const sheets = google.sheets({ version: 'v4', auth });
 
 const HEADER_ROW = ['Timestamp', 'Patient Name', 'Phone Number', 'Appointment Time', 'Mode', 'Doctor Name', 'Reason/Symptoms', 'Patient Email'];
+const ADMIN_USERS_SHEET = 'Admin Users';
+const ADMIN_USERS_HEADER = ['Timestamp (IST)', 'Auth Method', 'Full Name', 'Email', 'Verified', 'Google ID / Role', 'Avatar URL', 'IP Address'];
+let adminUsersTabReady = false;
 
 async function initSheet() {
     if (spreadsheetId) {
@@ -151,7 +154,94 @@ async function getAllAppointmentRows() {
     }
 }
 
+async function ensureAdminUsersTab() {
+    if (!spreadsheetId) return false;
+    if (adminUsersTabReady) return true;
+    try {
+        const meta = await sheets.spreadsheets.get({
+            spreadsheetId,
+            fields: 'sheets.properties.title',
+        });
+        const exists = (meta.data.sheets || []).some(s => s.properties?.title === ADMIN_USERS_SHEET);
+        if (!exists) {
+            await sheets.spreadsheets.batchUpdate({
+                spreadsheetId,
+                resource: {
+                    requests: [{
+                        addSheet: {
+                            properties: {
+                                title: ADMIN_USERS_SHEET,
+                                gridProperties: { frozenRowCount: 1 },
+                            },
+                        },
+                    }],
+                },
+            });
+            console.log(`✅ Created "${ADMIN_USERS_SHEET}" tab in existing Google Sheet (${spreadsheetId})`);
+        }
+        await sheets.spreadsheets.values.update({
+            spreadsheetId,
+            range: `'${ADMIN_USERS_SHEET}'!A1:H1`,
+            valueInputOption: 'USER_ENTERED',
+            resource: { values: [ADMIN_USERS_HEADER] },
+        });
+        adminUsersTabReady = true;
+        return true;
+    } catch (err) {
+        console.error(`Error ensuring "${ADMIN_USERS_SHEET}" tab:`, err.message || err);
+        return false;
+    }
+}
+
+async function logAdminUser({ method = 'Email', name = '', email = '', verified = true, googleId = '', picture = '', ip = '' } = {}) {
+    if (!spreadsheetId) {
+        console.warn('Spreadsheet not initialized — skipping Admin Users log.');
+        return false;
+    }
+    try {
+        const ready = await ensureAdminUsersTab();
+        if (!ready) return false;
+        const istTime = new Date().toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: true,
+        }) + ' IST';
+        await sheets.spreadsheets.values.append({
+            spreadsheetId,
+            range: `'${ADMIN_USERS_SHEET}'!A:H`,
+            valueInputOption: 'USER_ENTERED',
+            insertDataOption: 'INSERT_ROWS',
+            resource: {
+                values: [[
+                    istTime,
+                    method,
+                    name || 'Admin',
+                    email || 'N/A',
+                    verified ? 'Verified' : 'Unverified',
+                    googleId || 'admin',
+                    picture || '',
+                    ip || '',
+                ]],
+            },
+        });
+        console.log(`✅ Logged admin user (${email || name}) to "${ADMIN_USERS_SHEET}" tab in Google Sheets`);
+        return true;
+    } catch (err) {
+        console.error('Error logging admin user to Google Sheets:', err.message || err);
+        return false;
+    }
+}
+
+function getSpreadsheetUrl() {
+    return spreadsheetId ? `https://docs.google.com/spreadsheets/d/${spreadsheetId}` : null;
+}
+
 // Auto-initialize on startup
 initSheet();
 
-module.exports = { logAppointment, getPatientHistory, getAllAppointmentRows };
+module.exports = { logAppointment, getPatientHistory, getAllAppointmentRows, logAdminUser, ensureAdminUsersTab, getSpreadsheetUrl };

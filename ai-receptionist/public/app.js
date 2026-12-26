@@ -975,6 +975,23 @@ window.addEventListener('DOMContentLoaded', () => {
 
     setPhase('idle');
     setupTitleCardEvents();
+
+    // Dynamically reflect active business profile configured in Settings / MCP
+    fetch('/api/public/profile')
+        .then(r => r.ok ? r.json() : null)
+        .then(p => {
+            if (!p || !p.businessName) return;
+            document.title = `${p.brandName || p.businessName} — ${p.agentName || 'Axis'} AI`;
+            const titleEl = document.querySelector('.title-card-title');
+            if (titleEl) titleEl.innerHTML = `${esc(p.brandName || p.businessName)} <span>· ${esc(p.agentName || 'Axis')}</span>`;
+            const tagEl = document.querySelector('.title-card-tagline');
+            if (tagEl && p.tagline) tagEl.textContent = p.tagline;
+            const brandEl = document.querySelector('.brand-name');
+            if (brandEl) brandEl.innerHTML = `${esc(p.brandName || p.businessName)} <span>· ${esc(p.agentName || 'Axis')}</span>`;
+            const modelEl = document.querySelector('.model-badge');
+            if (modelEl) modelEl.textContent = `${p.agentName || 'Axis'} · ${p.brandName || p.businessName}`;
+        })
+        .catch(() => {});
 });
 
 // ════════════════════════════════════════════════

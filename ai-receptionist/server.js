@@ -19,6 +19,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
+const { google } = require('googleapis');
 const { EdgeTTS } = require('node-edge-tts');
 const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
@@ -30,6 +31,8 @@ const cronJobs = require('./cronJobs');
 const twilio = require('twilio');
 const storage = require('./storage');
 const cloudStorage = require('./cloudStorage');
+const businessProfile = require('./businessProfile');
+const { createMcpHandler, MCP_TOOLS, MCP_RESOURCES } = require('./mcpHandler');
 const { DualTrackPcmRecorder, verifyOpenlineSignature } = require('./callAudio');
 
 // Setup Twilio Client
@@ -89,12 +92,75 @@ const chatLimiter = rateLimit({
     legacyHeaders: false,
 });
 
-// ── Cookie Auth for Admin (30-day session, rotated token forces fresh login on upgrade) ──
+// ── Cookie Auth for Admin (30-day signed sessions, Google Sign-In & Email+Password OTP) ──
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'compass123';
 const AUTH_TOKEN = crypto.createHmac('sha256', ADMIN_PASSWORD).update('compass-admin-session-v3').digest('hex');
+const pendingLoginStates = new Map(); // state -> createdAt ms (10 min expiry)
+const pendingEmailSignups = new Map(); // email -> { name, email, password, code, expiresAt }
+
+function signAdminSession(user) {
+    const payload = Buffer.from(JSON.stringify({
+        email: user.email || 'admin',
+        name: user.name || 'Admin',
+        picture: user.picture || '',
+        method: user.method || 'password',
+        iat: Date.now(),
+    })).toString('base64url');
+    const sig = crypto.createHmac('sha256', AUTH_TOKEN).update(payload).digest('base64url');
+    return `${payload}.${sig}`;
+}
+
+function verifyAdminSession(cookieVal) {
+    if (!cookieVal) return null;
+    if (cookieVal === AUTH_TOKEN) {
+        return { email: 'admin', name: 'Administrator', picture: '', method: 'password' };
+    }
+    const parts = String(cookieVal).split('.');
+    if (parts.length !== 2) return null;
+    const [payload, sig] = parts;
+    const expected = crypto.createHmac('sha256', AUTH_TOKEN).update(payload).digest('base64url');
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expected);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+    try {
+        return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    } catch (_) {
+        return null;
+    }
+}
+
+function setAdminSessionCookie(req, res, user) {
+    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.cookie('admin_token', signAdminSession(user), {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: isHttps,
+        maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+    });
+}
+
+function hashPasswordScrypt(password, salt = crypto.randomBytes(16).toString('hex')) {
+    const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
+    return { salt, hash };
+}
+
+function verifyPasswordScrypt(password, salt, expectedHash) {
+    if (!salt || !expectedHash) return false;
+    const actual = crypto.scryptSync(String(password), salt, 64);
+    const expected = Buffer.from(expectedHash, 'hex');
+    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+}
+
+function getClientIp(req) {
+    const fwd = req.headers['x-forwarded-for'];
+    if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+    return req.ip || req.socket?.remoteAddress || '';
+}
 
 const adminAuth = (req, res, next) => {
-    if (req.cookies && req.cookies.admin_token === AUTH_TOKEN) {
+    const session = verifyAdminSession(req.cookies?.admin_token);
+    if (session) {
+        req.adminUser = session;
         next();
     } else {
         if (req.path.startsWith('/api/')) {
@@ -111,24 +177,162 @@ app.get('/admin.html', adminAuth, (_req, _res, next) => {
     next();
 });
 
-// Login Endpoint
+app.get('/api/me', adminAuth, (req, res) => {
+    res.json({
+        user: req.adminUser,
+        sheetUrl: sheets.getSpreadsheetUrl(),
+    });
+});
+
+// Email / Username + Password Sign-In
 app.post('/api/login', (req, res) => {
-    const { username, password } = req.body || {};
-    const userOk = !username || String(username).trim().toLowerCase() === 'admin';
+    const { username, email, password } = req.body || {};
+    const identifier = String(email || username || '').trim().toLowerCase();
+    if (!password) return res.status(400).json({ error: 'Password is required.' });
+
+    // 1. Registered email + password account
+    if (identifier && identifier.includes('@')) {
+        const account = storage.findAdminUserByEmail(identifier);
+        if (account && account.passwordHash && verifyPasswordScrypt(password, account.salt, account.passwordHash)) {
+            storage.upsertAdminUser({ ...account, lastLoginAt: new Date().toISOString() });
+            cloudStorage.saveAdminUsers(storage.listAdminUsers()).catch(() => {});
+            setAdminSessionCookie(req, res, {
+                email: account.email,
+                name: account.name,
+                picture: account.picture || '',
+                method: 'Email + Password',
+            });
+            sheets.logAdminUser({
+                method: 'Email Sign-In',
+                name: account.name,
+                email: account.email,
+                verified: account.verified,
+                googleId: 'email-user',
+                picture: account.picture || '',
+                ip: getClientIp(req),
+            }).catch(() => {});
+            return res.json({ success: true, user: { name: account.name, email: account.email } });
+        }
+    }
+
+    // 2. Built-in admin password fallback
+    const userOk = !identifier || identifier === 'admin';
     const acceptedPasswords = process.env.ADMIN_PASSWORD
         ? [process.env.ADMIN_PASSWORD]
         : ['compass123', 'medguard123'];
     if (userOk && acceptedPasswords.includes(password)) {
-        const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
-        res.cookie('admin_token', AUTH_TOKEN, {
-            httpOnly: true,
-            sameSite: 'lax',
-            secure: isHttps,
-            maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days (no premature timeout)
-        });
-        return res.json({ success: true });
+        const adminUser = { email: 'admin@compass', name: 'Administrator', picture: '', method: 'Admin Password' };
+        setAdminSessionCookie(req, res, adminUser);
+        sheets.logAdminUser({
+            method: 'Admin Password',
+            name: 'Administrator',
+            email: 'admin',
+            verified: true,
+            googleId: 'admin',
+            ip: getClientIp(req),
+        }).catch(() => {});
+        return res.json({ success: true, user: adminUser });
     }
-    res.status(401).json({ error: 'Invalid username or password' });
+    res.status(401).json({ error: 'Invalid email/username or password' });
+});
+
+// Step 1 of Email + Password Setup: send real 6-digit verification code via Gmail
+app.post('/api/auth/register-start', async (req, res) => {
+    const name = String(req.body?.name || '').trim();
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    if (!name || name.length < 2) return res.status(400).json({ error: 'Please enter your full name.' });
+    if (!gmail.isValidEmail(email)) return res.status(400).json({ error: 'Please enter a valid email address.' });
+    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+
+    const code = String(crypto.randomInt(100000, 999999));
+    pendingEmailSignups.set(email, {
+        name,
+        email,
+        password,
+        code,
+        expiresAt: Date.now() + 10 * 60 * 1000,
+    });
+    // Prune expired pending signups
+    for (const [k, v] of pendingEmailSignups) {
+        if (v.expiresAt < Date.now()) pendingEmailSignups.delete(k);
+    }
+
+    const sent = await gmail.sendVerificationOtpEmail(email, { name, code });
+    if (!sent) {
+        return res.status(502).json({
+            error: 'Could not send verification email right now. Use Continue with Google, or re-authenticate Google Services in Admin first.',
+        });
+    }
+    return res.json({ ok: true, message: `Verification code sent to ${email}` });
+});
+
+// Step 2 of Email + Password Setup: verify OTP, save user to SQLite + Cloudflare KV + Google Sheet
+app.post('/api/auth/register-verify', async (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const code = String(req.body?.code || '').trim();
+    const pending = pendingEmailSignups.get(email);
+    if (!pending) return res.status(400).json({ error: 'No pending verification found. Please request a new code.' });
+    if (pending.expiresAt < Date.now()) {
+        pendingEmailSignups.delete(email);
+        return res.status(400).json({ error: 'Verification code expired. Please request a new one.' });
+    }
+    if (pending.code !== code) {
+        return res.status(400).json({ error: 'Incorrect verification code. Please check your email and try again.' });
+    }
+    pendingEmailSignups.delete(email);
+
+    const { salt, hash } = hashPasswordScrypt(pending.password);
+    const savedUser = storage.upsertAdminUser({
+        email: pending.email,
+        name: pending.name,
+        passwordHash: hash,
+        salt,
+        authMethod: 'Email + OTP Verified',
+        verified: true,
+    });
+    cloudStorage.saveAdminUsers(storage.listAdminUsers()).catch(() => {});
+
+    // Persist verified user details into the "Admin Users" tab of the same Google Sheet
+    sheets.logAdminUser({
+        method: 'Email Sign-Up (OTP Verified)',
+        name: savedUser.name,
+        email: savedUser.email,
+        verified: true,
+        googleId: 'email-verified',
+        ip: getClientIp(req),
+    }).catch(() => {});
+
+    setAdminSessionCookie(req, res, {
+        email: savedUser.email,
+        name: savedUser.name,
+        picture: '',
+        method: 'Email + OTP Verified',
+    });
+    addLog('Admin', 'system', `New verified account created & logged to Google Sheets: ${savedUser.name} (${savedUser.email})`, 'auth');
+    return res.json({ success: true, user: { name: savedUser.name, email: savedUser.email } });
+});
+
+// Real Google Sign-In for Admin Login Page (reuses already-registered /oauth2callback!)
+app.get('/api/auth/google-login', (_req, res) => {
+    try {
+        const state = 'login:' + crypto.randomBytes(16).toString('hex');
+        pendingLoginStates.set(state, Date.now() + 10 * 60 * 1000);
+        for (const [k, exp] of pendingLoginStates) {
+            if (exp < Date.now()) pendingLoginStates.delete(k);
+        }
+        const oauth = googleAuth.createFreshOAuthClient();
+        const url = oauth.generateAuthUrl({
+            access_type: 'online',
+            scope: ['openid', 'email', 'profile'],
+            prompt: 'select_account',
+            state,
+        });
+        res.redirect(url);
+    } catch (err) {
+        console.error('Google Sign-In init failed:', err.message || err);
+        res.redirect('/login.html?error=' + encodeURIComponent('Google Sign-In is not configured on this server.'));
+    }
 });
 
 app.post('/api/logout', (_req, res) => {
@@ -188,8 +392,77 @@ app.get('/oauth2callback', async (req, res) => {
         <body><div class="card"><h1>${title}</h1><p>${body}</p></div></body></html>`;
 
     if (error) {
+        if (typeof state === 'string' && state.startsWith('login:')) {
+            return res.redirect('/login.html?error=' + encodeURIComponent(`Google Sign-In failed: ${error}`));
+        }
         return res.send(page('❌ Authentication failed', `Google returned: ${error}. Close this tab and try again from the admin page.`, false));
     }
+
+    // Branch A: Admin "Continue with Google" Sign-In -> fetch profile, log to "Admin Users" Sheet tab, sign in!
+    if (typeof state === 'string' && state.startsWith('login:')) {
+        const exp = pendingLoginStates.get(state);
+        pendingLoginStates.delete(state);
+        if (!code || !exp || exp < Date.now()) {
+            return res.redirect('/login.html?error=' + encodeURIComponent('Google sign-in session expired. Please try again.'));
+        }
+        try {
+            const oauth = googleAuth.createFreshOAuthClient();
+            const { tokens } = await oauth.getToken(code);
+            oauth.setCredentials(tokens);
+            const oauth2 = google.oauth2({ version: 'v2', auth: oauth });
+            const profileRes = await oauth2.userinfo.get();
+            const profile = profileRes.data || {};
+            const email = String(profile.email || '').trim().toLowerCase();
+            const name = String(profile.name || email.split('@')[0] || 'Google User').trim();
+            if (!email) {
+                return res.redirect('/login.html?error=' + encodeURIComponent('Google did not return an email address.'));
+            }
+
+            // Optional allowlist via ADMIN_ALLOWED_EMAILS env var
+            const allowRaw = (process.env.ADMIN_ALLOWED_EMAILS || '').trim();
+            if (allowRaw) {
+                const allowed = allowRaw.split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
+                if (!allowed.includes(email)) {
+                    return res.redirect('/login.html?error=' + encodeURIComponent(`Access restricted for ${email}.`));
+                }
+            }
+
+            const savedUser = storage.upsertAdminUser({
+                email,
+                name,
+                authMethod: 'Google Sign-In',
+                googleId: profile.id || '',
+                picture: profile.picture || '',
+                verified: profile.verified_email !== false,
+            });
+            cloudStorage.saveAdminUsers(storage.listAdminUsers()).catch(() => {});
+
+            // Save verified user details to the "Admin Users" tab inside the SAME Google Spreadsheet!
+            sheets.logAdminUser({
+                method: 'Google Sign-In',
+                name: savedUser.name,
+                email: savedUser.email,
+                verified: savedUser.verified,
+                googleId: savedUser.googleId || '',
+                picture: savedUser.picture || '',
+                ip: getClientIp(req),
+            }).catch(() => {});
+
+            setAdminSessionCookie(req, res, {
+                email: savedUser.email,
+                name: savedUser.name,
+                picture: savedUser.picture || '',
+                method: 'Google Sign-In',
+            });
+            addLog('Admin', 'system', `Signed in via Google: ${savedUser.name} (${savedUser.email}) — logged to Google Sheets`, 'auth');
+            return res.redirect('/admin.html');
+        } catch (err) {
+            console.error('Google Sign-In callback failed:', err.message || err);
+            return res.redirect('/login.html?error=' + encodeURIComponent('Google Sign-In failed: ' + (err.message || 'Unknown error')));
+        }
+    }
+
+    // Branch B: Clinic Google Workspace (Calendar/Sheets/Gmail) OAuth Re-authentication
     if (!code || !state || state !== pendingAuthState) {
         return res.status(403).send(page('❌ Invalid request', 'This authentication link is stale or invalid. Close this tab and click Re-authenticate on the admin page again.', false));
     }
@@ -344,7 +617,9 @@ async function fetchAndAttachTranscript(callId, recordingId, attempt = 1) {
         if (!resp.ok) return;
         const data = await resp.json();
         const lines = Array.isArray(data.transcript) ? data.transcript : [];
-        const usage = data.usage && typeof data.usage === 'object' && data.usage.totalTokens > 0 ? data.usage : null;
+        const rawUsage = data.usage && typeof data.usage === 'object' ? data.usage : null;
+        const hasMetrics = Boolean(rawUsage && (rawUsage.totalTokens > 0 || rawUsage.latency?.turnsMeasured > 0 || rawUsage.latency?.firstGreetingMs > 0));
+        const usage = hasMetrics ? { ...rawUsage, latency: data.latency || rawUsage.latency || undefined } : null;
         if (lines.length === 0 && !usage) {
             if (attempt < 2) {
                 setTimeout(() => void fetchAndAttachTranscript(callId, recordingId, attempt + 1), 3000).unref();
@@ -680,7 +955,7 @@ server.on('upgrade', (req, socket, head) => {
     const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     if (parsedUrl.pathname === '/ws/live-audio') {
         const cookies = parseCookieHeader(req.headers.cookie);
-        if (cookies.admin_token !== AUTH_TOKEN) {
+        if (!verifyAdminSession(cookies.admin_token)) {
             socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
             socket.destroy();
             return;
@@ -1367,8 +1642,8 @@ app.put('/api/openline/agent', adminAuth, async (req, res) => {
     const body = req.body || {};
     const payload = {};
     if (typeof body.autoAnswer === 'boolean') payload.autoAnswer = body.autoAnswer;
-    if (typeof body.ownerName === 'string' && body.ownerName.trim()) payload.ownerName = body.ownerName.trim().slice(0, 80);
-    if (typeof body.about === 'string') payload.about = body.about.slice(0, 4000);
+    if (typeof body.ownerName === 'string' && body.ownerName.trim()) payload.ownerName = body.ownerName.trim().slice(0, 120);
+    if (typeof body.about === 'string') payload.about = body.about.slice(0, 24000);
     if (typeof body.voice === 'string' && body.voice.trim()) payload.voice = body.voice.trim().slice(0, 40);
 
     if (Object.keys(payload).length === 0) {
@@ -1441,7 +1716,8 @@ app.post('/api/call-patient', adminAuth, async (req, res) => {
     const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
 
     try {
-        // Set dynamic conversational prompt so Axis introduces themselves and actively listens to the patient
+        const activeProf = getActiveBusinessProfile();
+        const compiled = businessProfile.compileOpenLinePrompt(activeProf);
         await fetch(`${openlineUrl}/v1/agent`, {
             method: 'PUT',
             headers: {
@@ -1449,16 +1725,9 @@ app.post('/api/call-patient', adminAuth, async (req, res) => {
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                ownerName: 'Compass Health Clinic',
-                about: `You are Axis, the warm, friendly virtual AI receptionist for Compass Health Clinic calling patient ${patientName}.
-You are calling to follow up and assist them with their clinic appointments, health checkup, or clinic questions.
-
-Call Instructions:
-1. Greet ${patientName} warmly and casually: "Hey ${patientName}! This is Axis calling from Compass Clinic. How are you doing today? How can I help with your appointment?"
-2. Actively listen to whatever ${patientName} says!
-3. If they want to book, reschedule, or cancel appointments, use the respective tools.
-4. If they ask about the clinic address, explain 123 Health Ave, Medical District, NY 10001 (Mon-Fri 9am-6pm) and offer to email directions using send_clinic_location.
-5. Keep answers short, natural, and friendly (1 to 2 sentences). Never dominate or read long paragraphs. Listen attentively!`
+                ownerName: activeProf.businessName || 'Compass',
+                voice: activeProf.voice || 'Aoede',
+                about: `${compiled}\n\nOutbound Call Context:\nYou are calling ${patientName} from ${activeProf.businessName}. Greet them warmly by name, listen attentively, and assist with their request.`,
             })
         }).catch(() => {});
 
@@ -1746,6 +2015,421 @@ app.get('/api/gemini-usage', adminAuth, async (_req, res) => {
     });
 });
 
+// ── Per-Call & Multi-Interval Call Latency Monitor ────────────────────
+const LATENCY_RANGES_MS = {
+    '1h': 60 * 60 * 1000,
+    '6h': 6 * 60 * 60 * 1000,
+    '24h': 24 * 60 * 60 * 1000,
+    '7d': 7 * 24 * 60 * 60 * 1000,
+    '30d': 30 * 24 * 60 * 60 * 1000,
+    'all': Infinity,
+};
+
+function computeLatencyFromTranscript(transcript) {
+    // Fallback derivation for older calls recorded before direct audio-frame latency tracking
+    if (!Array.isArray(transcript) || transcript.length < 2) return null;
+    const samples = [];
+    for (let i = 1; i < transcript.length; i++) {
+        const prev = transcript[i - 1];
+        const curr = transcript[i];
+        const prevIsCaller = (prev?.speaker || prev?.role) === 'caller';
+        const currIsAgent = (curr?.speaker || curr?.role) !== 'caller';
+        if (prevIsCaller && currIsAgent && prev.at && curr.at) {
+            const diff = new Date(curr.at).getTime() - new Date(prev.at).getTime();
+            if (diff >= 10 && diff <= 20000) samples.push(diff);
+        }
+    }
+    if (!samples.length) return null;
+    const sorted = [...samples].sort((a, b) => a - b);
+    const sum = sorted.reduce((a, b) => a + b, 0);
+    return {
+        connectLatencyMs: 0,
+        firstGreetingMs: 0,
+        turnsMeasured: sorted.length,
+        avgLatencyMs: Math.round(sum / sorted.length),
+        minLatencyMs: sorted[0],
+        maxLatencyMs: sorted[sorted.length - 1],
+        p95LatencyMs: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))],
+        avgToolLatencyMs: 0,
+        samples,
+        derived: true,
+    };
+}
+
+async function computeLatencyReport(rangeInput = '24h') {
+    const rangeKey = String(rangeInput || '24h').toLowerCase();
+    const windowMs = LATENCY_RANGES_MS[rangeKey] ?? LATENCY_RANGES_MS['24h'];
+    const cutoffMs = Number.isFinite(windowMs) ? Date.now() - windowMs : 0;
+
+    const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+
+    const recs = storage.getRecordings(100);
+    const byCallId = new Map();
+
+    for (const r of recs) {
+        const lat = r.tokenUsage?.latency || computeLatencyFromTranscript(r.transcript);
+        if (!lat || (!lat.turnsMeasured && !lat.firstGreetingMs && !lat.connectLatencyMs)) continue;
+        const key = r.callId || r.id;
+        byCallId.set(key, {
+            callId: key,
+            patientName: r.patientName || 'Caller',
+            phone: r.phone || 'Unknown',
+            time: r.time || '',
+            timestamp: r.timestamp || new Date().toISOString(),
+            durationSec: r.durationSec || 0,
+            ...lat,
+        });
+    }
+
+    // Merge live OpenLine latency telemetry
+    try {
+        const resp = await fetch(`${openlineUrl}/v1/agent/usage?limit=50`, {
+            headers: { Authorization: `Bearer ${openlineKey}` },
+            signal: AbortSignal.timeout(4000),
+        });
+        if (resp.ok) {
+            const live = await resp.json();
+            for (const c of live.calls || []) {
+                const lat = c?.latency;
+                if (!c?.callId || !lat || (!lat.turnsMeasured && !lat.firstGreetingMs && !lat.connectLatencyMs)) continue;
+                const existing = byCallId.get(c.callId);
+                if (!existing || existing.derived || (lat.turnsMeasured >= (existing.turnsMeasured || 0))) {
+                    const rec = storage.getRecordingByCallId(c.callId);
+                    byCallId.set(c.callId, {
+                        callId: c.callId,
+                        patientName: rec?.patientName || 'Live Call',
+                        phone: rec?.phone || 'SIM Call',
+                        time: rec?.time || formatCallTimeIst(new Date(c.updatedAt || Date.now())),
+                        timestamp: rec?.timestamp || c.updatedAt || new Date().toISOString(),
+                        durationSec: rec?.durationSec || 0,
+                        ...lat,
+                    });
+                }
+            }
+        }
+    } catch (_) {}
+
+    const allCalls = Array.from(byCallId.values())
+        .filter(c => new Date(c.timestamp).getTime() >= cutoffMs)
+        .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
+
+    const allSamples = [];
+    let connectSum = 0, connectCount = 0;
+    let greetingSum = 0, greetingCount = 0;
+    let toolSum = 0, toolCount = 0;
+
+    for (const c of allCalls) {
+        if (Array.isArray(c.samples) && c.samples.length) allSamples.push(...c.samples);
+        else if (c.avgLatencyMs > 0) allSamples.push(c.avgLatencyMs);
+        if (c.connectLatencyMs > 0) { connectSum += c.connectLatencyMs; connectCount++; }
+        if (c.firstGreetingMs > 0) { greetingSum += c.firstGreetingMs; greetingCount++; }
+        if (c.avgToolLatencyMs > 0) { toolSum += c.avgToolLatencyMs; toolCount++; }
+    }
+
+    const sortedAll = [...allSamples].sort((a, b) => a - b);
+    const summary = {
+        range: rangeKey,
+        calls: allCalls.length,
+        turnsMeasured: sortedAll.length,
+        avgLatencyMs: sortedAll.length ? Math.round(sortedAll.reduce((a, b) => a + b, 0) / sortedAll.length) : 0,
+        minLatencyMs: sortedAll.length ? sortedAll[0] : 0,
+        maxLatencyMs: sortedAll.length ? sortedAll[sortedAll.length - 1] : 0,
+        p95LatencyMs: sortedAll.length ? sortedAll[Math.min(sortedAll.length - 1, Math.floor(sortedAll.length * 0.95))] : 0,
+        avgConnectMs: connectCount ? Math.round(connectSum / connectCount) : 0,
+        avgGreetingMs: greetingCount ? Math.round(greetingSum / greetingCount) : 0,
+        avgToolMs: toolCount ? Math.round(toolSum / toolCount) : 0,
+    };
+
+    // Chronological trend points for the interval chart
+    const trend = [...allCalls].reverse().slice(-25).map(c => ({
+        label: new Date(c.timestamp).toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            ...(rangeKey === '1h' || rangeKey === '6h' || rangeKey === '24h'
+                ? { hour: '2-digit', minute: '2-digit', hour12: true }
+                : { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }),
+        }),
+        avgMs: c.avgLatencyMs || 0,
+        p95Ms: c.p95LatencyMs || c.avgLatencyMs || 0,
+        maxMs: c.maxLatencyMs || c.avgLatencyMs || 0,
+        greetingMs: c.firstGreetingMs || 0,
+    }));
+
+    return { summary, trend, calls: allCalls };
+}
+
+app.get('/api/latency', adminAuth, async (req, res) => {
+    const report = await computeLatencyReport(req.query.range || '24h');
+    res.json(report);
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Universal Business Profile Settings & Live OpenLine Sync + MCP Server
+// ═══════════════════════════════════════════════════════════════════════════
+const MCP_API_KEY = process.env.MCP_API_KEY || process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+
+function getActiveBusinessProfile() {
+    const saved = storage.getSetting('business_profile');
+    if (saved && typeof saved === 'object') {
+        return businessProfile.normalizeProfile(saved, businessProfile.DEFAULT_PROFILE);
+    }
+    return { ...businessProfile.DEFAULT_PROFILE };
+}
+
+async function syncProfileToOpenLine(profile) {
+    const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+    const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+    const compiledAbout = businessProfile.compileOpenLinePrompt(profile);
+    try {
+        const resp = await fetch(`${openlineUrl}/v1/agent`, {
+            method: 'PUT',
+            headers: {
+                Authorization: `Bearer ${openlineKey}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                ownerName: (profile.businessName || profile.brandName || 'Compass').slice(0, 120),
+                voice: profile.voice || 'Aoede',
+                autoAnswer: Boolean(profile.autoAnswer),
+                about: compiledAbout,
+            }),
+            signal: AbortSignal.timeout(10000),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            return { ok: false, status: resp.status, error: data.error?.message || data.error || `OpenLine HTTP ${resp.status}` };
+        }
+        return { ok: true, syncedAt: new Date().toISOString(), settings: data.settings || null };
+    } catch (err) {
+        return { ok: false, error: err.message || 'OpenLine gateway unreachable' };
+    }
+}
+
+async function saveAndSyncBusinessProfile(incoming, { replaceAll = false, source = 'Settings' } = {}) {
+    const base = replaceAll
+        ? {
+            ...businessProfile.DEFAULT_PROFILE,
+            catalog: [],
+            staff: [],
+            policiesAndFaqs: [],
+            emergencyOrUrgentRule: '',
+            customInstructions: '',
+        }
+        : getActiveBusinessProfile();
+
+    const normalized = businessProfile.normalizeProfile(incoming, base);
+    storage.setSetting('business_profile', normalized);
+    cloudStorage.saveBusinessProfile(normalized).catch(() => {});
+    const openlineSync = await syncProfileToOpenLine(normalized);
+    addLog(
+        source,
+        'system',
+        `Updated business profile -> "${normalized.businessName}" (${normalized.businessType}, agent: ${normalized.agentName}, voice: ${normalized.voice})${openlineSync.ok ? ' · synced to OpenLine' : ' · OpenLine sync pending'}`,
+        'settings'
+    );
+    broadcastDashboardUpdate();
+    return { profile: normalized, openlineSync };
+}
+
+// Public safe subset so web receptionist (/) dynamically reflects the active business
+app.get('/api/public/profile', (_req, res) => {
+    res.json(businessProfile.getPublicProfileSubset(getActiveBusinessProfile()));
+});
+
+// Pure JSON format schema (NO pre-written prompt — external AI fills content in this exact format)
+app.get('/api/settings/format', adminAuth, (_req, res) => {
+    res.json({
+        formatSpec: businessProfile.PROFILE_FORMAT_SPEC,
+        validVoices: businessProfile.VALID_VOICES,
+    });
+});
+
+app.get('/api/settings/profile', adminAuth, (req, res) => {
+    const profile = getActiveBusinessProfile();
+    const origin = getBaseUrl(req);
+    res.json({
+        profile,
+        formatSpec: businessProfile.PROFILE_FORMAT_SPEC,
+        validVoices: businessProfile.VALID_VOICES,
+        compiledPrompt: businessProfile.compileOpenLinePrompt(profile),
+        mcp: {
+            endpoint: `${origin}/mcp`,
+            token: MCP_API_KEY,
+            toolCount: MCP_TOOLS.length,
+            tools: MCP_TOOLS.map(t => ({ name: t.name, description: t.description })),
+            resources: MCP_RESOURCES,
+        },
+    });
+});
+
+app.put('/api/settings/profile', adminAuth, async (req, res) => {
+    try {
+        const body = req.body || {};
+        const incoming = body.profile && typeof body.profile === 'object' ? body.profile : body;
+        const result = await saveAndSyncBusinessProfile(incoming, {
+            replaceAll: Boolean(body.replaceAll),
+            source: 'Admin Settings',
+        });
+        return res.json({
+            ok: true,
+            profile: result.profile,
+            openlineSync: result.openlineSync,
+            compiledPrompt: businessProfile.compileOpenLinePrompt(result.profile),
+        });
+    } catch (err) {
+        return res.status(400).json({ error: err.message || 'Invalid profile data.' });
+    }
+});
+
+app.post('/api/settings/profile/import', adminAuth, async (req, res) => {
+    try {
+        let parsed;
+        if (typeof req.body?.rawText === 'string') {
+            parsed = businessProfile.extractJsonFromText(req.body.rawText);
+        } else if (req.body?.profile && typeof req.body.profile === 'object') {
+            parsed = req.body.profile;
+        } else if (req.body && typeof req.body === 'object' && Object.keys(req.body).length > 0) {
+            parsed = req.body;
+        } else {
+            return res.status(400).json({ error: 'Paste valid JSON matching compass_business_profile_v1.' });
+        }
+        const result = await saveAndSyncBusinessProfile(parsed, {
+            replaceAll: req.body?.replaceAll !== false,
+            source: 'External AI Import',
+        });
+        return res.json({
+            ok: true,
+            profile: result.profile,
+            openlineSync: result.openlineSync,
+            compiledPrompt: businessProfile.compileOpenLinePrompt(result.profile),
+        });
+    } catch (err) {
+        return res.status(400).json({ error: err.message || 'Failed to parse imported JSON.' });
+    }
+});
+
+app.post('/api/settings/profile/reset', adminAuth, async (_req, res) => {
+    const result = await saveAndSyncBusinessProfile(businessProfile.DEFAULT_PROFILE, {
+        replaceAll: true,
+        source: 'Admin Settings Reset',
+    });
+    return res.json({
+        ok: true,
+        profile: result.profile,
+        openlineSync: result.openlineSync,
+        compiledPrompt: businessProfile.compileOpenLinePrompt(result.profile),
+    });
+});
+
+// ── Live Remote MCP Server (Model Context Protocol JSON-RPC 2.0) ───────────
+const mcpHandler = createMcpHandler({
+    getProfile: () => getActiveBusinessProfile(),
+    compilePrompt: (p) => businessProfile.compileOpenLinePrompt(p),
+    saveAndSyncProfile: (incoming, opts) => saveAndSyncBusinessProfile(incoming, opts),
+    syncProfileToOpenLine: (p) => syncProfileToOpenLine(p),
+    getOpenLineStatus: async () => {
+        const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+        const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+        try {
+            const [devRes, agRes] = await Promise.all([
+                fetch(`${openlineUrl}/v1/devices`, { headers: { Authorization: `Bearer ${openlineKey}` }, signal: AbortSignal.timeout(5000) }),
+                fetch(`${openlineUrl}/v1/agent`, { headers: { Authorization: `Bearer ${openlineKey}` }, signal: AbortSignal.timeout(5000) }).catch(() => null),
+            ]);
+            const devData = devRes.ok ? await devRes.json() : { devices: [] };
+            const agData = agRes && agRes.ok ? await agRes.json() : null;
+            const activeDevice = (devData.devices || []).find(d => d.connected && d.id !== 'mock_phone_test') || null;
+            return { online: Boolean(activeDevice), gatewayUrl: openlineUrl, device: activeDevice, agent: agData };
+        } catch (err) {
+            return { online: false, gatewayUrl: openlineUrl, error: err.message };
+        }
+    },
+    getLatencyReport: (range) => computeLatencyReport(range),
+    getRecentCalls: (limit) => storage.getRecordings(limit).map(r => ({
+        id: r.id,
+        callId: r.callId,
+        direction: r.direction,
+        caller: r.patientName,
+        phone: r.phone,
+        time: r.time,
+        status: r.status,
+        durationSec: r.durationSec,
+        transcriptTurns: (r.transcript || []).length,
+        transcript: r.transcript || [],
+        tokenUsage: r.tokenUsage || null,
+    })),
+    placeSimCall: async ({ phone, patientName, mode }) => {
+        const openlineUrl = (process.env.OPENLINE_URL || 'http://127.0.0.1:8989').replace(/\/+$/, '');
+        const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
+        const cleanDigits = String(phone || '').replace(/[^\d+]/g, '');
+        if (cleanDigits.replace(/\D/g, '').length < 7) return { success: false, error: 'Enter a valid phone number.' };
+        try {
+            const openlineRes = await fetch(`${openlineUrl}/v1/calls`, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${openlineKey}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ to: cleanDigits, agent: mode !== 'manual' }),
+                signal: AbortSignal.timeout(10000),
+            });
+            const data = await openlineRes.json().catch(() => ({}));
+            if (!openlineRes.ok) return { success: false, error: data.error?.message || `OpenLine HTTP ${openlineRes.status}` };
+            const callId = data.call?.id;
+            if (callId) {
+                recordCallAudio(callId, patientName || cleanDigits, cleanDigits, 'MCP Agent Call', 'MCP Outbound Call', {
+                    direction: 'outgoing',
+                    initialStatus: 'Dialing...',
+                });
+            }
+            return { success: true, callId, call: data.call || null };
+        } catch (err) {
+            return { success: false, error: err.message };
+        }
+    },
+});
+
+function mcpAuth(req, res, next) {
+    // Allow either valid Bearer MCP token OR signed-in Admin Portal cookie
+    const authHeader = String(req.headers.authorization || '');
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const headerKey = String(req.headers['x-api-key'] || '').trim();
+    const provided = bearer || headerKey;
+    if (provided && provided === MCP_API_KEY) return next();
+    if (verifyAdminSession(req.cookies?.admin_token)) return next();
+    return res.status(401).json({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32001, message: 'Unauthorized. Pass Authorization: Bearer <MCP_API_KEY>.' },
+    });
+}
+
+app.get('/mcp', mcpAuth, (req, res) => {
+    res.json({
+        name: mcpHandler.SERVER_INFO.name,
+        version: mcpHandler.SERVER_INFO.version,
+        protocolVersion: mcpHandler.PROTOCOL_VERSION,
+        transport: 'streamable-http',
+        endpoint: `${getBaseUrl(req)}/mcp`,
+        tools: MCP_TOOLS.map(t => ({ name: t.name, description: t.description })),
+        resources: MCP_RESOURCES,
+    });
+});
+
+app.post('/mcp', mcpAuth, async (req, res) => {
+    const body = req.body;
+    if (Array.isArray(body)) {
+        const responses = [];
+        for (const item of body) {
+            const out = await mcpHandler.handleRpcMessage(item);
+            if (out !== null) responses.push(out);
+        }
+        if (responses.length === 0) return res.status(204).end();
+        return res.json(responses);
+    }
+    const out = await mcpHandler.handleRpcMessage(body);
+    if (out === null) return res.status(204).end();
+    return res.json(out);
+});
+
+app.delete('/mcp', mcpAuth, (_req, res) => res.status(204).end());
+
 // ── Voice Recordings Endpoints (Real SQLite-backed Audio & Metadata) ───────
 app.get('/api/recordings', adminAuth, (req, res) => {
     res.json(refreshRecordingsCache());
@@ -2010,6 +2694,24 @@ async function hydrateFromCloudStorage() {
         const restoredToken = await googleAuth.hydrateTokenFromCloud();
         if (restoredToken) {
             refreshCalendarCache(true).catch(() => {});
+        }
+    } catch (_) {}
+    try {
+        const remoteUsers = await cloudStorage.loadAdminUsers();
+        for (const u of remoteUsers) {
+            if (u?.email) storage.upsertAdminUser(u);
+        }
+        if (remoteUsers.length > 0) {
+            console.log(`☁️  Hydrated ${remoteUsers.length} admin account(s) from Cloudflare KV.`);
+        }
+    } catch (_) {}
+    try {
+        const remoteProfile = await cloudStorage.loadBusinessProfile();
+        if (remoteProfile && typeof remoteProfile === 'object') {
+            const normalized = businessProfile.normalizeProfile(remoteProfile, businessProfile.DEFAULT_PROFILE);
+            storage.setSetting('business_profile', normalized);
+            console.log(`☁️  Hydrated business profile "${normalized.businessName}" from Cloudflare KV — syncing to OpenLine...`);
+            syncProfileToOpenLine(normalized).catch(() => {});
         }
     } catch (_) {}
     try {

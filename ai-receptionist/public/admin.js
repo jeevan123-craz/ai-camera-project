@@ -109,7 +109,23 @@ function markSynced() {
 // ════════════════════════════════════════════════
 // Fast Workspace Tab Switching
 // ════════════════════════════════════════════════
+function openPrimaryView(view) {
+    const dash = document.getElementById('view-dashboard');
+    const settings = document.getElementById('view-settings');
+    const navDash = document.getElementById('tab-nav-dashboard');
+    const navSettings = document.getElementById('tab-nav-settings');
+    const isSettings = view === 'settings';
+    if (dash) dash.style.display = isSettings ? 'none' : 'block';
+    if (settings) settings.style.display = isSettings ? 'block' : 'none';
+    if (navDash) navDash.classList.toggle('active', !isSettings);
+    if (navSettings) navSettings.classList.toggle('active', isSettings);
+    if (isSettings) {
+        loadBusinessSettings(false);
+    }
+}
+
 function switchSection(section) {
+    openPrimaryView('dashboard');
     activeSection = section;
     document.querySelectorAll('.workspace-tab').forEach(btn => {
         const isTarget = btn.dataset.section === section;
@@ -123,6 +139,8 @@ function switchSection(section) {
         if (analyticsData) renderAnalyticsCharts(analyticsData);
         else fetchAnalytics();
         fetchGeminiUsage(true);
+    } else if (section === 'latency') {
+        fetchLatency(true);
     } else if (section === 'ai-controls') {
         loadAgentSettings(false);
     } else if (section === 'dialer') {
@@ -348,8 +366,14 @@ function renderRecordings(force = false) {
 
         const timeLabel = r.time || (r.timestamp ? new Date(r.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—');
         const tokHtml = r.tokenUsage && r.tokenUsage.totalTokens > 0
-            ? `<div><span class="token-pill" title="Input: ${Number(r.tokenUsage.promptTokens || 0).toLocaleString()} · Output: ${Number(r.tokenUsage.responseTokens || 0).toLocaleString()} · Turns: ${r.tokenUsage.turns || 0}">${formatCompactTokens(r.tokenUsage.totalTokens)} tok</span></div>`
+            ? `<span class="token-pill" title="Input: ${Number(r.tokenUsage.promptTokens || 0).toLocaleString()} · Output: ${Number(r.tokenUsage.responseTokens || 0).toLocaleString()} · Turns: ${r.tokenUsage.turns || 0}">${formatCompactTokens(r.tokenUsage.totalTokens)} tok</span>`
             : '';
+        const avgLat = r.tokenUsage?.latency?.avgLatencyMs || 0;
+        const latClass = avgLat > 0 ? (avgLat <= 600 ? 'lat-fast' : (avgLat <= 1200 ? 'lat-warn' : 'lat-slow')) : '';
+        const latHtml = avgLat > 0
+            ? `<span class="lat-pill ${latClass}" title="Avg voice turn response latency (${r.tokenUsage.latency.turnsMeasured || 0} turns)">${avgLat}ms</span>`
+            : '';
+        const metricRow = (tokHtml || latHtml) ? `<div>${tokHtml}${latHtml}</div>` : '';
 
         return `<tr>
             <td>
@@ -359,7 +383,7 @@ function renderRecordings(force = false) {
             <td class="phone-mono">${esc(formatRecordingPhone(r.phone))}</td>
             <td><span class="badge ${dirClass}">${dirLabel}</span></td>
             <td class="cell-sub" style="white-space:nowrap;">${esc(timeLabel)}</td>
-            <td><span class="badge ${statusClass}">${esc(statusText)}</span>${tokHtml}</td>
+            <td><span class="badge ${statusClass}">${esc(statusText)}</span>${metricRow}</td>
             <td>${audioCell}${transcriptHtml}</td>
         </tr>`;
     }).join('');
@@ -1183,7 +1207,7 @@ const PROMPT_PRESETS = {
 function updatePromptCharCount() {
     const ta = document.getElementById('aiAboutPrompt');
     const counter = document.getElementById('aiPromptCharCount');
-    if (ta && counter) counter.textContent = `${ta.value.length} / 4000`;
+    if (ta && counter) counter.textContent = `${ta.value.length} / 24000`;
 }
 
 function selectAiVoice(voice) {
@@ -1391,6 +1415,7 @@ function manualRefresh() {
         loadAgentSettings(true),
         fetchAnalytics(true),
         fetchGeminiUsage(true),
+        fetchLatency(true),
         checkGoogleAuth(),
     ]).finally(() => {
         if (btn) btn.disabled = false;
@@ -1493,8 +1518,580 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
+// ════════════════════════════════════════════════
+// Signed-In Admin User & Google Sheet Link
+// ════════════════════════════════════════════════
+async function fetchAdminMe() {
+    try {
+        const res = await fetch('/api/me');
+        if (!res.ok) return;
+        const data = await res.json();
+        const u = data.user;
+        const card = document.getElementById('adminUserCard');
+        if (!u || !card) return;
+        card.style.display = 'block';
+        const nameEl = document.getElementById('adminUserName');
+        const emailEl = document.getElementById('adminUserEmail');
+        const avatarEl = document.getElementById('adminUserAvatar');
+        const sheetLink = document.getElementById('adminUsersSheetLink');
+        if (nameEl) nameEl.textContent = u.name || 'Administrator';
+        if (emailEl) emailEl.textContent = u.email || u.method || 'Signed in';
+        if (avatarEl) {
+            if (u.picture) {
+                avatarEl.innerHTML = `<img src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer">`;
+            } else {
+                avatarEl.textContent = String(u.name || u.email || 'A').charAt(0).toUpperCase();
+            }
+        }
+        if (sheetLink && data.sheetUrl) {
+            sheetLink.href = data.sheetUrl;
+            sheetLink.style.display = 'inline-block';
+        }
+    } catch (_) {}
+}
+
+// ════════════════════════════════════════════════
+// Per-Call & Multi-Interval Call Latency Monitor
+// ════════════════════════════════════════════════
+let currentLatencyRange = '24h';
+
+function formatMs(val) {
+    const n = Number(val || 0);
+    if (!n || n <= 0) return '—';
+    return n >= 1000 ? `${(n / 1000).toFixed(2)}s` : `${Math.round(n)}ms`;
+}
+
+function getLatencyRating(ms) {
+    const n = Number(ms || 0);
+    if (!n) return { label: '—', cls: 'badge-incoming' };
+    if (n <= 600) return { label: 'Fast', cls: 'badge-success' };
+    if (n <= 1200) return { label: 'Moderate', cls: 'badge-live' };
+    return { label: 'Slow', cls: 'badge-error' };
+}
+
+function setLatencyRange(range, btn) {
+    currentLatencyRange = range;
+    document.querySelectorAll('.interval-pills .interval-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.range === range);
+    });
+    if (btn) btn.classList.add('active');
+    const heading = document.getElementById('latencyChartHeading');
+    const labels = { '1h': 'Last 1 Hour', '6h': 'Last 6 Hours', '24h': 'Last 24 Hours', '7d': 'Last 7 Days', '30d': 'Last 30 Days', 'all': 'All Time' };
+    if (heading) heading.textContent = `Voice Response Latency Trend (${labels[range] || range.toUpperCase()})`;
+    fetchLatency(true);
+}
+
+async function fetchLatency(isManual = false) {
+    if (!isManual && document.hidden) return;
+    try {
+        const res = await fetch(`/api/latency?range=${encodeURIComponent(currentLatencyRange)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const s = data.summary || {};
+        const trend = Array.isArray(data.trend) ? data.trend : [];
+        const calls = Array.isArray(data.calls) ? data.calls : [];
+
+        const setEl = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+        setEl('latencyTabPill', s.avgLatencyMs > 0 ? `${s.avgLatencyMs}ms` : '—');
+        setEl('latAvgMs', formatMs(s.avgLatencyMs));
+        setEl('latTurnsSub', `${s.calls || 0} call${s.calls === 1 ? '' : 's'} · ${s.turnsMeasured || 0} turn${s.turnsMeasured === 1 ? '' : 's'} measured`);
+        setEl('latP95Ms', formatMs(s.p95LatencyMs));
+        const p95r = getLatencyRating(s.p95LatencyMs);
+        setEl('latP95Rating', s.p95LatencyMs > 0 ? `Rating: ${p95r.label} (95th percentile)` : '95th percentile voice response');
+        setEl('latMinMaxMs', s.minLatencyMs > 0 ? `${formatMs(s.minLatencyMs)} / ${formatMs(s.maxLatencyMs)}` : '—');
+        setEl('latConnectGreetingMs', (s.avgConnectMs > 0 || s.avgGreetingMs > 0) ? `${formatMs(s.avgConnectMs)} / ${formatMs(s.avgGreetingMs)}` : '—');
+        setEl('latToolSub', `Avg tool call: ${formatMs(s.avgToolMs)}`);
+
+        if (activeSection === 'latency' && typeof Chart !== 'undefined') {
+            upsertChart('chartLatency', {
+                type: 'line',
+                data: {
+                    labels: trend.length ? trend.map(t => t.label) : ['No calls in interval'],
+                    datasets: [
+                        {
+                            label: 'Avg Turn (ms)',
+                            data: trend.length ? trend.map(t => t.avgMs) : [0],
+                            borderColor: '#0d9488',
+                            backgroundColor: 'rgba(13, 148, 136, 0.12)',
+                            fill: true,
+                            tension: 0.3,
+                            pointRadius: 3.5,
+                            pointBackgroundColor: '#0d9488',
+                        },
+                        {
+                            label: 'Peak / Max (ms)',
+                            data: trend.length ? trend.map(t => t.maxMs) : [0],
+                            borderColor: '#d97706',
+                            backgroundColor: 'transparent',
+                            borderDash: [5, 4],
+                            fill: false,
+                            tension: 0.3,
+                            pointRadius: 3,
+                            pointBackgroundColor: '#d97706',
+                        },
+                    ],
+                },
+                options: {
+                    animation: false,
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top', align: 'end', labels: { color: '#475569', font: { size: 11 }, boxWidth: 12 } },
+                    },
+                    scales: {
+                        x: AXIS_STYLE,
+                        y: { ...AXIS_STYLE, beginAtZero: true, ticks: { ...AXIS_STYLE.ticks, callback: v => `${v}ms` } },
+                    },
+                },
+            });
+        }
+
+        const tbody = document.getElementById('latency-calls-body');
+        if (!tbody) return;
+        if (!calls.length) {
+            tbody.innerHTML = `<tr><td colspan="10" class="empty-state">No calls with latency measurements in the selected interval (${esc(currentLatencyRange.toUpperCase())}). Try selecting "All" or make a test SIM call.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = calls.map(c => {
+            const rating = getLatencyRating(c.avgLatencyMs);
+            return `<tr>
+                <td>
+                    <div class="cell-primary">${esc(c.patientName || 'Caller')}</div>
+                    <div class="cell-sub">${esc(formatRecordingPhone(c.phone))}</div>
+                </td>
+                <td class="cell-sub" style="white-space:nowrap;">${esc(c.time || '—')}</td>
+                <td>${Number(c.turnsMeasured || 0)}${c.derived ? ' <span class="cell-sub" title="Derived from transcript timestamps">(est)</span>' : ''}</td>
+                <td class="phone-mono">${formatMs(c.connectLatencyMs)}</td>
+                <td class="phone-mono">${formatMs(c.firstGreetingMs)}</td>
+                <td class="phone-mono"><strong>${formatMs(c.avgLatencyMs)}</strong></td>
+                <td class="phone-mono">${formatMs(c.p95LatencyMs)}</td>
+                <td class="phone-mono">${formatMs(c.maxLatencyMs)}</td>
+                <td class="phone-mono">${formatMs(c.avgToolLatencyMs)}</td>
+                <td><span class="badge ${rating.cls}">${rating.label}</span></td>
+            </tr>`;
+        }).join('');
+    } catch (err) {
+        console.warn('Latency fetch failed:', err);
+    }
+}
+
+// ════════════════════════════════════════════════
+// Universal Business Settings, JSON Format Loader & MCP Server
+// ════════════════════════════════════════════════
+let currentBusinessProfile = null;
+let currentFormatSpec = null;
+let currentMcpInfo = null;
+let activeMcpConfigTab = 'http';
+let businessSettingsLoaded = false;
+
+function applyActiveBrandingToAdmin(p) {
+    if (!p) return;
+    const brand = p.brandName || p.businessName || 'Compass';
+    const agent = p.agentName || 'Axis';
+    const sbName = document.getElementById('sidebarBrandName');
+    const sbSub = document.getElementById('sidebarBrandSub');
+    const hdTitle = document.getElementById('headerBrandTitle');
+    const hdTag = document.getElementById('headerBrandTagline');
+    if (sbName) sbName.textContent = brand;
+    if (sbSub) sbSub.textContent = `${agent} · ${p.businessType || 'Voice OS'}`;
+    if (hdTitle) hdTitle.innerHTML = `${esc(brand)} <em>Command</em>`;
+    if (hdTag && p.tagline) hdTag.textContent = p.tagline;
+    document.title = `${brand} — Admin Portal`;
+}
+
+function addSettingsCatalogRow(item = {}) {
+    const container = document.getElementById('cfgCatalogList');
+    if (!container) return;
+    const row = document.createElement('div');
+    row.className = 'dyn-row';
+    row.innerHTML = `
+        <input type="text" class="form-control cat-name" placeholder="Product / Service name" value="${esc(item.name || '')}">
+        <input type="text" class="form-control cat-cat" placeholder="Category" value="${esc(item.category || '')}">
+        <input type="text" class="form-control cat-price" placeholder="Price / Fee" value="${esc(item.priceOrFee || '')}">
+        <input type="text" class="form-control cat-details" placeholder="Details / Brands / Stock" value="${esc(item.details || '')}">
+        <button type="button" class="dyn-remove-btn" onclick="this.parentElement.remove()" title="Remove">&times;</button>
+    `;
+    container.appendChild(row);
+}
+
+function addSettingsStaffRow(member = {}) {
+    const container = document.getElementById('cfgStaffList');
+    if (!container) return;
+    const row = document.createElement('div');
+    row.className = 'dyn-row dyn-row-staff';
+    row.innerHTML = `
+        <input type="text" class="form-control staff-name" placeholder="Name / Counter" value="${esc(member.name || '')}">
+        <input type="text" class="form-control staff-role" placeholder="Role / Specialty" value="${esc(member.role || '')}">
+        <input type="text" class="form-control staff-avail" placeholder="Availability / Handles" value="${esc(member.availability || '')}">
+        <button type="button" class="dyn-remove-btn" onclick="this.parentElement.remove()" title="Remove">&times;</button>
+    `;
+    container.appendChild(row);
+}
+
+function populateSettingsForm(profile, compiledPrompt) {
+    if (!profile) return;
+    currentBusinessProfile = profile;
+    applyActiveBrandingToAdmin(profile);
+
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+    setVal('cfgBrandName', profile.brandName);
+    setVal('cfgBusinessName', profile.businessName);
+    setVal('cfgBusinessType', profile.businessType);
+    setVal('cfgAgentName', profile.agentName);
+    setVal('cfgAgentRole', profile.agentRole);
+    setVal('cfgPhone', profile.phone);
+    setVal('cfgHours', profile.hours);
+    setVal('cfgLanguages', profile.languages);
+    setVal('cfgVoice', profile.voice || 'Aoede');
+    setVal('cfgBookingLabel', profile.bookingLabel);
+    setVal('cfgTagline', profile.tagline);
+    setVal('cfgGreeting', profile.greeting);
+    setVal('cfgAddress', profile.address);
+    setVal('cfgEmergencyRule', profile.emergencyOrUrgentRule);
+    setVal('cfgCustomInstructions', profile.customInstructions);
+    setVal('cfgPolicies', Array.isArray(profile.policiesAndFaqs) ? profile.policiesAndFaqs.join('\n') : '');
+
+    const autoEl = document.getElementById('cfgAutoAnswer');
+    const bookEl = document.getElementById('cfgBookingEnabled');
+    if (autoEl) autoEl.checked = Boolean(profile.autoAnswer);
+    if (bookEl) bookEl.checked = Boolean(profile.bookingEnabled);
+
+    const catList = document.getElementById('cfgCatalogList');
+    if (catList) {
+        catList.innerHTML = '';
+        (profile.catalog || []).forEach(addSettingsCatalogRow);
+    }
+    const staffList = document.getElementById('cfgStaffList');
+    if (staffList) {
+        staffList.innerHTML = '';
+        (profile.staff || []).forEach(addSettingsStaffRow);
+    }
+
+    const prev = document.getElementById('compiledPromptPreview');
+    if (prev && compiledPrompt) prev.textContent = compiledPrompt;
+
+    const badge = document.getElementById('settingsSyncBadge');
+    if (badge) badge.textContent = `Active: ${profile.businessName} (${profile.businessType})`;
+}
+
+function renderMcpPanel(mcp) {
+    if (!mcp) return;
+    currentMcpInfo = mcp;
+    const ep = document.getElementById('mcpEndpointDisplay');
+    const tok = document.getElementById('mcpTokenDisplay');
+    const badge = document.getElementById('mcpStatusBadge');
+    const sum = document.getElementById('mcpToolsSummary');
+    const list = document.getElementById('mcpToolsList');
+    if (ep) ep.textContent = mcp.endpoint;
+    if (tok) {
+        tok.dataset.realToken = mcp.token || '';
+        tok.textContent = tok.dataset.masked === 'false' ? (mcp.token || '') : '••••••••••••••••••••••';
+    }
+    if (badge) badge.textContent = `MCP Live · ${mcp.toolCount || 0} Tools`;
+    if (sum) sum.textContent = `View all ${mcp.toolCount || 0} MCP Tools & ${(mcp.resources || []).length} Resources`;
+    if (list && Array.isArray(mcp.tools)) {
+        list.innerHTML = mcp.tools.map(t => `
+            <div class="mcp-tool-chip">
+                <code>${esc(t.name)}</code>
+                <p>${esc(t.description)}</p>
+            </div>
+        `).join('');
+    }
+    renderMcpConfigSnippet();
+}
+
+function renderMcpConfigSnippet() {
+    const pre = document.getElementById('mcpConfigSnippetPre');
+    if (!pre || !currentMcpInfo) return;
+    const endpoint = currentMcpInfo.endpoint;
+    const token = currentMcpInfo.token || 'YOUR_MCP_TOKEN';
+    const baseUrl = endpoint.replace(/\/mcp$/, '');
+
+    const configObj = activeMcpConfigTab === 'http'
+        ? {
+            mcpServers: {
+                'compass-openline': {
+                    serverUrl: endpoint,
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                },
+            },
+        }
+        : {
+            mcpServers: {
+                'compass-openline': {
+                    command: 'node',
+                    args: ['<path-to-repo>/ai-receptionist/mcp-server.js'],
+                    env: {
+                        COMPASS_URL: baseUrl,
+                        COMPASS_MCP_TOKEN: token,
+                    },
+                },
+            },
+        };
+    pre.textContent = JSON.stringify(configObj, null, 2);
+}
+
+function switchMcpConfigTab(tab, btn) {
+    activeMcpConfigTab = tab;
+    document.querySelectorAll('.mcp-config-tabs .interval-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.mcpTab === tab);
+    });
+    if (btn) btn.classList.add('active');
+    renderMcpConfigSnippet();
+}
+
+function toggleMcpTokenMask() {
+    const tok = document.getElementById('mcpTokenDisplay');
+    const btn = document.getElementById('toggleMcpTokenBtn');
+    if (!tok) return;
+    const isMasked = tok.dataset.masked !== 'false';
+    tok.dataset.masked = isMasked ? 'false' : 'true';
+    tok.textContent = isMasked ? (tok.dataset.realToken || '') : '••••••••••••••••••••••';
+    if (btn) btn.textContent = isMasked ? 'Hide' : 'Show';
+}
+
+async function copyMcpToken() {
+    const val = document.getElementById('mcpTokenDisplay')?.dataset.realToken || '';
+    if (!val) return;
+    await navigator.clipboard.writeText(val);
+    showToast('MCP Bearer token copied!', 'success');
+}
+
+async function copyTextEl(id, toastMsg) {
+    const text = document.getElementById(id)?.textContent || '';
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    showToast(toastMsg || 'Copied!', 'success');
+}
+
+async function copyMcpConfigSnippet() {
+    const text = document.getElementById('mcpConfigSnippetPre')?.textContent || '';
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    showToast('MCP client config copied!', 'success');
+}
+
+async function copyFormatSpec() {
+    if (!currentFormatSpec) return;
+    await navigator.clipboard.writeText(JSON.stringify(currentFormatSpec, null, 2));
+    showToast('JSON format schema copied! Paste it into Claude or any external AI.', 'success');
+}
+
+function downloadFormatSpec() {
+    if (!currentFormatSpec) return;
+    const blob = new Blob([JSON.stringify(currentFormatSpec, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'compass-business-profile-format.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+}
+
+function exportCurrentProfileJson() {
+    if (!currentBusinessProfile) return;
+    const blob = new Blob([JSON.stringify(currentBusinessProfile, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(currentBusinessProfile.brandName || 'compass').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-profile.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+}
+
+async function loadBusinessSettings(force = false) {
+    if (!force && businessSettingsLoaded) return;
+    try {
+        const res = await fetch('/api/settings/profile');
+        if (res.status === 401) { window.location.href = '/login.html'; return; }
+        if (!res.ok) return;
+        const data = await res.json();
+        businessSettingsLoaded = true;
+        currentFormatSpec = data.formatSpec || null;
+        const pre = document.getElementById('formatSpecPre');
+        if (pre && currentFormatSpec) pre.textContent = JSON.stringify(currentFormatSpec, null, 2);
+        populateSettingsForm(data.profile, data.compiledPrompt);
+        renderMcpPanel(data.mcp);
+    } catch (err) {
+        if (force) showToast('Failed to load Settings profile.', 'error');
+    }
+}
+
+function readVisualSettingsPayload() {
+    const getVal = id => (document.getElementById(id)?.value || '').trim();
+    const catalog = [];
+    document.querySelectorAll('#cfgCatalogList .dyn-row').forEach(row => {
+        const name = row.querySelector('.cat-name')?.value.trim();
+        if (!name) return;
+        catalog.push({
+            name,
+            category: row.querySelector('.cat-cat')?.value.trim() || 'General',
+            priceOrFee: row.querySelector('.cat-price')?.value.trim() || '',
+            details: row.querySelector('.cat-details')?.value.trim() || '',
+        });
+    });
+    const staff = [];
+    document.querySelectorAll('#cfgStaffList .dyn-row').forEach(row => {
+        const name = row.querySelector('.staff-name')?.value.trim();
+        if (!name) return;
+        staff.push({
+            name,
+            role: row.querySelector('.staff-role')?.value.trim() || '',
+            availability: row.querySelector('.staff-avail')?.value.trim() || '',
+        });
+    });
+    const policiesAndFaqs = getVal('cfgPolicies').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    return {
+        brandName: getVal('cfgBrandName'),
+        businessName: getVal('cfgBusinessName'),
+        businessType: getVal('cfgBusinessType'),
+        agentName: getVal('cfgAgentName'),
+        agentRole: getVal('cfgAgentRole'),
+        phone: getVal('cfgPhone'),
+        hours: getVal('cfgHours'),
+        languages: getVal('cfgLanguages'),
+        voice: getVal('cfgVoice') || 'Aoede',
+        bookingLabel: getVal('cfgBookingLabel'),
+        tagline: getVal('cfgTagline'),
+        greeting: getVal('cfgGreeting'),
+        address: getVal('cfgAddress'),
+        autoAnswer: Boolean(document.getElementById('cfgAutoAnswer')?.checked),
+        bookingEnabled: Boolean(document.getElementById('cfgBookingEnabled')?.checked),
+        emergencyOrUrgentRule: getVal('cfgEmergencyRule'),
+        customInstructions: getVal('cfgCustomInstructions'),
+        catalog,
+        staff,
+        policiesAndFaqs,
+    };
+}
+
+async function saveVisualBusinessSettings() {
+    const btn1 = document.getElementById('saveSettingsBtn');
+    const btn2 = document.getElementById('topSaveSettingsBtn');
+    [btn1, btn2].forEach(b => { if (b) b.disabled = true; });
+    try {
+        const payload = readVisualSettingsPayload();
+        const res = await fetch('/api/settings/profile', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ profile: payload, replaceAll: true }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Save failed');
+        populateSettingsForm(data.profile, data.compiledPrompt);
+        loadAgentSettings(true);
+        const synced = data.openlineSync?.ok;
+        showToast(
+            synced
+                ? `Saved "${data.profile.businessName}" & synced live to OpenLine!`
+                : `Saved "${data.profile.businessName}" (OpenLine sync warning: ${data.openlineSync?.error || 'retry shortly'})`,
+            synced ? 'success' : 'info'
+        );
+    } catch (err) {
+        showToast(err.message || 'Could not save settings.', 'error');
+    } finally {
+        [btn1, btn2].forEach(b => { if (b) b.disabled = false; });
+    }
+}
+
+async function importBusinessProfileJson() {
+    const rawText = document.getElementById('settingsImportJson')?.value || '';
+    if (!rawText.trim()) {
+        showToast('Paste the JSON returned by your external AI agent first.', 'error');
+        return;
+    }
+    const btn = document.getElementById('importJsonBtn');
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetch('/api/settings/profile/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rawText, replaceAll: true }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Import failed');
+        populateSettingsForm(data.profile, data.compiledPrompt);
+        loadAgentSettings(true);
+        const synced = data.openlineSync?.ok;
+        showToast(
+            synced
+                ? `Loaded "${data.profile.businessName}" (${data.profile.businessType}) & synced live to OpenLine!`
+                : `Loaded "${data.profile.businessName}" locally (OpenLine sync: ${data.openlineSync?.error || 'pending'})`,
+            synced ? 'success' : 'info'
+        );
+    } catch (err) {
+        showToast(err.message || 'Invalid JSON format.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+function handleProfileFileUpload(event) {
+    const file = event.target?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+        const ta = document.getElementById('settingsImportJson');
+        if (ta) ta.value = String(reader.result || '');
+        showToast(`Loaded ${file.name} — click Apply JSON to sync.`, 'info');
+    };
+    reader.readAsText(file);
+    event.target.value = '';
+}
+
+async function resetBusinessProfile() {
+    if (!confirm('Reset back to the default Compass Health Clinic profile and sync to OpenLine?')) return;
+    try {
+        const res = await fetch('/api/settings/profile/reset', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Reset failed');
+        populateSettingsForm(data.profile, data.compiledPrompt);
+        loadAgentSettings(true);
+        showToast('Reset to default Compass Health Clinic profile & synced to OpenLine.', 'success');
+    } catch (err) {
+        showToast(err.message || 'Reset failed.', 'error');
+    }
+}
+
+async function forceSyncOpenLine() {
+    try {
+        const res = await fetch('/mcp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'sync_to_openline', arguments: {} } }),
+        });
+        const data = await res.json();
+        const text = data?.result?.content?.[0]?.text || '{}';
+        const parsed = JSON.parse(text);
+        showToast(parsed.ok ? 'Synced active business profile live to OpenLine!' : `Sync error: ${parsed.openlineSync?.error || 'failed'}`, parsed.ok ? 'success' : 'error');
+    } catch (err) {
+        showToast('Sync failed: ' + err.message, 'error');
+    }
+}
+
+async function testMcpServer() {
+    try {
+        const res = await fetch('/mcp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+        });
+        const data = await res.json();
+        const count = data?.result?.tools?.length || 0;
+        if (res.ok && count > 0) {
+            showToast(`MCP Server online! ${count} live tools responding at /mcp.`, 'success');
+        } else {
+            throw new Error(data?.error?.message || 'Unexpected MCP response');
+        }
+    } catch (err) {
+        showToast('MCP test failed: ' + err.message, 'error');
+    }
+}
+
 // Initial boot
 updateDialModeUi(false);
+fetchAdminMe();
+loadBusinessSettings(false);
 fetchRecordings(true);
 fetchAppointments(true);
 updateCellularStatus(true);
@@ -1503,6 +2100,7 @@ pollActiveCall();
 checkGoogleAuth();
 fetchAnalytics(true);
 fetchGeminiUsage(true);
+fetchLatency(true);
 initWebSocket();
 
 setInterval(() => fetchAppointments(false), 60_000);
@@ -1510,5 +2108,6 @@ setInterval(() => fetchRecordings(false), 20_000);
 setInterval(() => updateCellularStatus(false), 20_000);
 setInterval(() => pollActiveCall(), 4_000);
 setInterval(() => fetchGeminiUsage(false), 30_000);
+setInterval(() => fetchLatency(false), 30_000);
 setInterval(() => checkGoogleAuth(), 5 * 60 * 1000);
 setInterval(() => fetchAnalytics(false), 3 * 60 * 1000);

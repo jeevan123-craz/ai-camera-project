@@ -6,7 +6,7 @@
     <title>Welcome Back — Compass Admin</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         *, *::before, *::after {
             box-sizing: border-box;
@@ -46,16 +46,15 @@
             padding: clamp(1rem, 3vw, 2.25rem);
         }
 
-        /* Crisp editorial split frame matching reference */
         .login-frame {
             width: 100%;
-            max-width: 1040px;
-            min-height: 620px;
+            max-width: 1060px;
+            min-height: 640px;
             background: var(--surface);
             border-radius: 24px;
             padding: 16px;
             display: grid;
-            grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
             gap: 12px;
             box-shadow:
                 0 32px 70px -22px rgba(15, 23, 42, 0.16),
@@ -68,12 +67,12 @@
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            padding: clamp(1.5rem, 3.5vw, 2.75rem) clamp(1.25rem, 3.5vw, 3rem);
+            padding: clamp(1.35rem, 3vw, 2.4rem) clamp(1.25rem, 3.2vw, 2.85rem);
         }
 
         .auth-inner {
             width: 100%;
-            max-width: 340px;
+            max-width: 356px;
             margin: auto;
         }
 
@@ -91,80 +90,148 @@
 
         .logo-header {
             text-align: center;
-            margin-bottom: 1.75rem;
+            margin-bottom: 1.35rem;
         }
 
         .compass-logo {
-            width: 62px;
-            height: 62px;
+            width: 58px;
+            height: 58px;
             display: block;
-            margin: 0 auto 0.9rem;
+            margin: 0 auto 0.75rem;
             object-fit: contain;
         }
 
         .brand-kicker {
             display: inline-block;
-            font-size: 0.7rem;
+            font-size: 0.68rem;
             font-weight: 700;
             letter-spacing: 0.16em;
             text-transform: uppercase;
             color: var(--muted);
-            margin-bottom: 0.35rem;
+            margin-bottom: 0.25rem;
         }
 
         .welcome-title {
-            font-size: 1.75rem;
+            font-size: 1.65rem;
             font-weight: 800;
             letter-spacing: -0.03em;
             color: var(--ink);
             line-height: 1.15;
-            margin-bottom: 0.38rem;
+            margin-bottom: 0.32rem;
         }
 
         .welcome-sub {
-            font-size: 0.85rem;
+            font-size: 0.83rem;
             color: var(--muted);
             font-weight: 500;
         }
 
-        .error-msg {
+        .google-btn {
+            width: 100%;
+            height: 44px;
+            border-radius: 10px;
+            border: 1.5px solid var(--input-border);
+            background: #ffffff;
+            color: var(--ink);
+            font-family: inherit;
+            font-size: 0.86rem;
+            font-weight: 600;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+        }
+
+        .google-btn:hover {
+            background: #f9fafb;
+            border-color: #cbd5e1;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+            transform: translateY(-1px);
+        }
+
+        .google-btn:active {
+            transform: translateY(0);
+        }
+
+        .or-divider {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin: 1rem 0;
+            color: #9ca3af;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+
+        .or-divider::before,
+        .or-divider::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: #e5e7eb;
+        }
+
+        .msg-banner {
             display: none;
             align-items: center;
             gap: 0.5rem;
-            background: #fef2f2;
-            border: 1px solid #fecaca;
-            color: #b91c1c;
-            padding: 0.68rem 0.85rem;
+            padding: 0.65rem 0.85rem;
             border-radius: 10px;
-            font-size: 0.8rem;
+            font-size: 0.79rem;
             font-weight: 600;
-            margin-bottom: 1rem;
+            margin-bottom: 0.9rem;
+            line-height: 1.4;
         }
 
-        .error-msg.visible {
+        .msg-banner.visible {
             display: flex;
         }
 
+        .msg-banner.error {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #b91c1c;
+        }
+
+        .msg-banner.success {
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            color: #065f46;
+        }
+
+        .auth-panel {
+            display: none;
+        }
+
+        .auth-panel.active {
+            display: block;
+        }
+
         .form-group {
-            margin-bottom: 1rem;
+            margin-bottom: 0.85rem;
         }
 
         .label-row {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 0.4rem;
+            margin-bottom: 0.36rem;
         }
 
         .form-label {
-            font-size: 0.78rem;
+            font-size: 0.77rem;
             font-weight: 600;
             color: var(--ink-2);
         }
 
         .caps-hint {
             display: none;
-            font-size: 0.7rem;
+            font-size: 0.69rem;
             font-weight: 700;
             color: #d97706;
         }
@@ -181,14 +248,14 @@
 
         .form-input {
             width: 100%;
-            height: 44px;
-            padding: 0 0.9rem;
+            height: 43px;
+            padding: 0 0.88rem;
             border-radius: 10px;
             border: 1.5px solid var(--input-border);
             background: var(--input-bg);
             color: var(--ink);
             font-family: inherit;
-            font-size: 0.88rem;
+            font-size: 0.87rem;
             font-weight: 500;
             outline: none;
             transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
@@ -202,6 +269,16 @@
             background: #ffffff;
             border-color: var(--ink);
             box-shadow: 0 0 0 3px rgba(17, 19, 24, 0.08);
+        }
+
+        .otp-input {
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 1.35rem;
+            font-weight: 700;
+            letter-spacing: 0.42em;
+            text-align: center;
+            height: 52px;
+            padding-left: 1.25rem;
         }
 
         .pw-input {
@@ -230,14 +307,14 @@
 
         .login-btn {
             width: 100%;
-            height: 46px;
-            margin-top: 0.55rem;
+            height: 45px;
+            margin-top: 0.4rem;
             border: none;
             border-radius: 10px;
             background: var(--cta);
             color: #ffffff;
             font-family: inherit;
-            font-size: 0.9rem;
+            font-size: 0.89rem;
             font-weight: 700;
             cursor: pointer;
             display: inline-flex;
@@ -284,11 +361,55 @@
             to { transform: rotate(360deg); }
         }
 
+        .otp-info {
+            font-size: 0.8rem;
+            color: var(--ink-2);
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 0.75rem 0.9rem;
+            margin-bottom: 0.95rem;
+            line-height: 1.5;
+        }
+
+        .otp-info strong {
+            color: var(--ink);
+            word-break: break-all;
+        }
+
+        .otp-actions {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 0.85rem;
+            font-size: 0.78rem;
+        }
+
+        .text-btn {
+            background: none;
+            border: none;
+            padding: 0;
+            font-family: inherit;
+            font-size: inherit;
+            font-weight: 700;
+            color: var(--ink);
+            cursor: pointer;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+
+        .text-btn:hover {
+            color: #d97706;
+        }
+
         .secondary-links {
-            margin-top: 1.15rem;
+            margin-top: 1rem;
             text-align: center;
             font-size: 0.79rem;
             color: var(--muted);
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
         }
 
         .secondary-links a {
@@ -303,9 +424,9 @@
 
         .legal-foot {
             text-align: center;
-            font-size: 0.72rem;
+            font-size: 0.71rem;
             color: #9ca3af;
-            margin-top: 1.5rem;
+            margin-top: 1.25rem;
             line-height: 1.5;
         }
 
@@ -319,7 +440,7 @@
             position: relative;
             border-radius: 18px;
             overflow: hidden;
-            min-height: 580px;
+            min-height: 590px;
             background:
                 radial-gradient(ellipse at 50% 42%, rgba(217, 152, 82, 0.45), transparent 62%),
                 linear-gradient(180deg, #273444 0%, #16202e 52%, #0e141d 100%);
@@ -426,7 +547,6 @@
             color: rgba(241, 245, 249, 0.86);
         }
 
-        /* Responsive */
         @media (max-width: 860px) {
             .login-frame {
                 grid-template-columns: 1fr;
@@ -438,7 +558,7 @@
                 display: none;
             }
             .auth-col {
-                padding: 2rem 1.25rem 1.5rem;
+                padding: 1.75rem 1.25rem 1.4rem;
             }
         }
     </style>
@@ -446,27 +566,42 @@
 <body>
     <div class="login-stage">
         <div class="login-frame">
-            <!-- Left Sign-In Form -->
+            <!-- Left Auth Column -->
             <main class="auth-col">
                 <div class="auth-inner" id="authCard">
                     <div class="logo-header">
                         <img src="/compass-logo.svg" alt="Compass Logo" class="compass-logo">
                         <span class="brand-kicker">Compass · Axis AI</span>
-                        <h1 class="welcome-title">Welcome Back!</h1>
-                        <p class="welcome-sub">Sign in to continue to your Compass dashboard.</p>
+                        <h1 class="welcome-title" id="authTitle">Welcome Back!</h1>
+                        <p class="welcome-sub" id="authSub">Sign in to continue where you left off.</p>
                     </div>
 
-                    <div id="errorMsg" class="error-msg" role="alert">
-                        <span id="errorText"></span>
+                    <div id="msgBanner" class="msg-banner error" role="alert">
+                        <span id="msgText"></span>
                     </div>
 
-                    <form id="loginForm" novalidate>
+                    <!-- Primary Google OAuth Button (available in Login & Sign Up) -->
+                    <div id="googleBlock">
+                        <a href="/api/auth/google-login" class="google-btn" id="googleSignInBtn">
+                            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                            </svg>
+                            <span>Continue with Google</span>
+                        </a>
+                        <div class="or-divider"><span>OR</span></div>
+                    </div>
+
+                    <!-- MODE 1: Email / Username + Password Sign-In -->
+                    <form id="loginForm" class="auth-panel active" novalidate>
                         <div class="form-group">
                             <div class="label-row">
-                                <label class="form-label" for="username">Username</label>
+                                <label class="form-label" for="username">Email address or username</label>
                             </div>
                             <div class="input-wrap">
-                                <input type="text" id="username" class="form-input" value="admin" placeholder="admin" autocomplete="username" required>
+                                <input type="text" id="username" class="form-input" placeholder="you@gmail.com or admin" autocomplete="username" required>
                             </div>
                         </div>
 
@@ -476,7 +611,7 @@
                                 <span class="caps-hint" id="capsHint">Caps Lock ON</span>
                             </div>
                             <div class="input-wrap">
-                                <input type="password" id="password" class="form-input pw-input" placeholder="Enter your password" autocomplete="current-password" required autofocus>
+                                <input type="password" id="password" class="form-input pw-input" placeholder="Enter your password" autocomplete="current-password" required>
                                 <button type="button" class="toggle-pw" id="togglePwBtn" aria-label="Show password">
                                     <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
                                 </button>
@@ -489,13 +624,85 @@
                         </button>
                     </form>
 
-                    <div class="secondary-links">
-                        Looking for patient chat? <a href="/">Open Axis Receptionist</a>
+                    <!-- MODE 2: Setup Email + Password (sends 6-digit Email OTP) -->
+                    <form id="registerForm" class="auth-panel" novalidate>
+                        <div class="form-group">
+                            <div class="label-row">
+                                <label class="form-label" for="regName">Full name</label>
+                            </div>
+                            <div class="input-wrap">
+                                <input type="text" id="regName" class="form-input" placeholder="Your full name" autocomplete="name" required>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <div class="label-row">
+                                <label class="form-label" for="regEmail">Email address</label>
+                            </div>
+                            <div class="input-wrap">
+                                <input type="email" id="regEmail" class="form-input" placeholder="you@gmail.com" autocomplete="email" required>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <div class="label-row">
+                                <label class="form-label" for="regPassword">Create password</label>
+                            </div>
+                            <div class="input-wrap">
+                                <input type="password" id="regPassword" class="form-input pw-input" placeholder="Minimum 6 characters" autocomplete="new-password" required>
+                                <button type="button" class="toggle-pw" id="toggleRegPwBtn" aria-label="Show password">
+                                    <svg id="regEyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="login-btn" id="regBtn">
+                            <span class="spinner" aria-hidden="true"></span>
+                            <span id="regBtnText">Send Email Verification Code</span>
+                        </button>
+                    </form>
+
+                    <!-- MODE 3: 6-Digit Email OTP Verification -->
+                    <form id="otpForm" class="auth-panel" novalidate>
+                        <div class="otp-info">
+                            We sent a 6-digit verification code to <strong id="otpTargetEmail"></strong>. Enter it below to verify your email and activate your account.
+                        </div>
+
+                        <div class="form-group">
+                            <div class="label-row">
+                                <label class="form-label" for="otpCode">6-digit verification code</label>
+                            </div>
+                            <div class="input-wrap">
+                                <input type="text" id="otpCode" class="form-input otp-input" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code" required>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="login-btn" id="otpBtn">
+                            <span class="spinner" aria-hidden="true"></span>
+                            <span id="otpBtnText">Verify &amp; Sign In</span>
+                        </button>
+
+                        <div class="otp-actions">
+                            <button type="button" class="text-btn" id="resendOtpBtn">Resend code</button>
+                            <button type="button" class="text-btn" id="changeEmailBtn">Change email</button>
+                        </div>
+                    </form>
+
+                    <div class="secondary-links" id="modeSwitchLinks">
+                        <div id="switchToSignUpRow">
+                            Don't have an account yet? <button type="button" class="text-btn" onclick="setAuthMode('register')">Sign up</button>
+                        </div>
+                        <div id="switchToLoginRow" style="display:none;">
+                            Already have an account? <button type="button" class="text-btn" onclick="setAuthMode('login')">Log in</button>
+                        </div>
+                        <div>
+                            Looking for patient voice chat? <a href="/">Open Axis Receptionist</a>
+                        </div>
                     </div>
                 </div>
 
                 <footer class="legal-foot">
-                    Protected by <span>Compass</span> · Always-on cloud session &amp; Cloudflare KV archive.
+                    Verified accounts sync securely to <span>Compass · Google Sheets</span> &amp; Cloudflare KV.
                 </footer>
             </main>
 
@@ -509,7 +716,7 @@
                         <span class="visual-dot"></span>
                         <span id="liveStatusText">Compass Online</span>
                     </div>
-                    <div class="visual-pill" id="cloudPill">Cloudflare KV</div>
+                    <div class="visual-pill" id="cloudPill">Always-On · MCP</div>
                 </div>
 
                 <div class="visual-bottom">
@@ -520,7 +727,7 @@
                     </div>
                     <h2 class="visual-heading" id="slideTitle">Guide every call with clarity</h2>
                     <p class="visual-caption" id="slideCaption">
-                        Meet Axis — your warm, natural-speaking bilingual AI voice receptionist synced with Google Calendar, SIM calling, and permanent cloud recordings.
+                        Meet Axis — your warm, natural-speaking bilingual AI voice assistant with real-time latency telemetry, SIM calling, and live MCP control.
                     </p>
                 </div>
             </aside>
@@ -529,19 +736,80 @@
 
     <script>
         const authCard = document.getElementById('authCard');
+        const msgBanner = document.getElementById('msgBanner');
+        const msgText = document.getElementById('msgText');
         const pwInput = document.getElementById('password');
-        const togglePwBtn = document.getElementById('togglePwBtn');
-        const eyeIcon = document.getElementById('eyeIcon');
+        const regPwInput = document.getElementById('regPassword');
         const capsHint = document.getElementById('capsHint');
 
-        togglePwBtn.addEventListener('click', () => {
-            const show = pwInput.type === 'password';
-            pwInput.type = show ? 'text' : 'password';
-            togglePwBtn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
-            eyeIcon.innerHTML = show
-                ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'
-                : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>';
-        });
+        let pendingSignupData = null;
+
+        function showMsg(text, type = 'error', shake = false) {
+            msgText.textContent = text;
+            msgBanner.className = `msg-banner ${type} visible`;
+            if (shake) {
+                authCard.classList.remove('shake');
+                void authCard.offsetWidth;
+                authCard.classList.add('shake');
+            }
+        }
+
+        function clearMsg() {
+            msgBanner.classList.remove('visible');
+        }
+
+        function setAuthMode(mode) {
+            clearMsg();
+            document.getElementById('loginForm').classList.toggle('active', mode === 'login');
+            document.getElementById('registerForm').classList.toggle('active', mode === 'register');
+            document.getElementById('otpForm').classList.toggle('active', mode === 'otp');
+
+            const googleBlock = document.getElementById('googleBlock');
+            const toSignUp = document.getElementById('switchToSignUpRow');
+            const toLogin = document.getElementById('switchToLoginRow');
+            const title = document.getElementById('authTitle');
+            const sub = document.getElementById('authSub');
+
+            if (mode === 'login') {
+                googleBlock.style.display = 'block';
+                toSignUp.style.display = 'block';
+                toLogin.style.display = 'none';
+                title.textContent = 'Welcome Back!';
+                sub.textContent = 'Sign in to continue where you left off.';
+            } else if (mode === 'register') {
+                googleBlock.style.display = 'block';
+                toSignUp.style.display = 'none';
+                toLogin.style.display = 'block';
+                title.textContent = 'Setup Account';
+                sub.textContent = 'Verify your email with a 6-digit code to continue.';
+                document.getElementById('regName').focus();
+            } else if (mode === 'otp') {
+                googleBlock.style.display = 'none';
+                toSignUp.style.display = 'none';
+                toLogin.style.display = 'block';
+                title.textContent = 'Verify Your Email';
+                sub.textContent = 'Enter the 6-digit authentication code from your inbox.';
+                document.getElementById('otpCode').value = '';
+                document.getElementById('otpCode').focus();
+            }
+        }
+
+        function wirePasswordToggle(btnId, inputEl, iconId) {
+            const btn = document.getElementById(btnId);
+            const icon = document.getElementById(iconId);
+            if (!btn || !inputEl || !icon) return;
+            btn.addEventListener('click', () => {
+                const show = inputEl.type === 'password';
+                inputEl.type = show ? 'text' : 'password';
+                btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+                icon.innerHTML = show
+                    ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'
+                    : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>';
+            });
+        }
+
+        wirePasswordToggle('togglePwBtn', pwInput, 'eyeIcon');
+        wirePasswordToggle('toggleRegPwBtn', regPwInput, 'regEyeIcon');
 
         const checkCaps = (e) => {
             if (e.getModifierState) capsHint.classList.toggle('visible', e.getModifierState('CapsLock'));
@@ -549,19 +817,27 @@
         pwInput.addEventListener('keyup', checkCaps);
         pwInput.addEventListener('keydown', checkCaps);
 
-        // Editorial right-card highlights carousel
+        // Display any error returned from Google Sign-In callback
+        const urlParams = new URLSearchParams(window.location.search);
+        const queryError = urlParams.get('error');
+        if (queryError) {
+            showMsg(queryError, 'error', true);
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
+
+        // Right editorial highlights carousel
         const slides = [
             {
                 title: 'Guide every call with clarity',
-                caption: 'Meet Axis — your warm, natural-speaking bilingual AI voice receptionist synced with Google Calendar, SIM calling, and permanent cloud recordings.'
+                caption: 'Meet Axis — your warm, natural-speaking bilingual AI voice assistant with real-time latency telemetry, SIM calling, and live MCP control.'
             },
             {
-                title: 'Seamless AI & manual takeover',
-                caption: 'Dial directly through your SIM from the Compass softphone and toggle effortlessly between Axis AI and your live microphone mid-call.'
+                title: 'Reconfigure for any business instantly',
+                caption: 'Switch from a clinic receptionist to a hardware shop, salon, or service desk via JSON format import or your built-in MCP server.'
             },
             {
                 title: 'Always awake, always archived',
-                caption: 'Keep-alive cron monitoring prevents free-tier sleep timeouts while Cloudflare KV preserves every 16 kHz call WAV, transcript, and token metric.'
+                caption: 'Keep-alive cron monitoring prevents sleep timeouts while Cloudflare KV and Google Sheets preserve every recording, user, and metric.'
             }
         ];
         let activeSlide = 0;
@@ -575,7 +851,6 @@
         bars.forEach((b) => b.addEventListener('click', () => setSlide(Number(b.dataset.slide))));
         setInterval(() => setSlide(activeSlide + 1), 6500);
 
-        // Health badge
         fetch('/health')
             .then(r => r.json())
             .then(h => {
@@ -584,20 +859,16 @@
             })
             .catch(() => {});
 
-        // Submit login
+        // 1. Login submit
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('loginBtn');
             const btnText = document.getElementById('loginBtnText');
-            const errBox = document.getElementById('errorMsg');
-            const errText = document.getElementById('errorText');
-
             const username = document.getElementById('username').value.trim();
             const password = pwInput.value;
 
             if (!password) {
-                errText.textContent = 'Please enter your password.';
-                errBox.classList.add('visible');
+                showMsg('Please enter your password.', 'error', true);
                 pwInput.focus();
                 return;
             }
@@ -605,7 +876,7 @@
             btn.disabled = true;
             btn.classList.add('loading');
             btnText.textContent = 'Signing in…';
-            errBox.classList.remove('visible');
+            clearMsg();
 
             try {
                 const res = await fetch('/api/login', {
@@ -620,19 +891,117 @@
                     btnText.textContent = 'Welcome back…';
                     window.location.href = '/admin.html';
                 } else {
-                    throw new Error(data.error || 'Invalid username or password');
+                    throw new Error(data.error || 'Invalid email/username or password');
                 }
             } catch (err) {
-                errText.textContent = err.message;
-                errBox.classList.add('visible');
-                authCard.classList.remove('shake');
-                void authCard.offsetWidth;
-                authCard.classList.add('shake');
+                showMsg(err.message, 'error', true);
                 btn.disabled = false;
                 btn.classList.remove('loading');
                 btnText.textContent = 'Log in';
                 pwInput.select();
             }
+        });
+
+        // 2. Register Step 1: request 6-digit email OTP
+        async function requestRegistrationOtp(payload) {
+            const res = await fetch('/api/auth/register-start', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Could not send verification code.');
+            return data;
+        }
+
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('regBtn');
+            const btnText = document.getElementById('regBtnText');
+            const name = document.getElementById('regName').value.trim();
+            const email = document.getElementById('regEmail').value.trim().toLowerCase();
+            const password = regPwInput.value;
+
+            if (name.length < 2) { showMsg('Please enter your full name.', 'error', true); return; }
+            if (!email.includes('@')) { showMsg('Please enter a valid email address.', 'error', true); return; }
+            if (password.length < 6) { showMsg('Password must be at least 6 characters.', 'error', true); return; }
+
+            btn.disabled = true;
+            btn.classList.add('loading');
+            btnText.textContent = 'Sending code…';
+            clearMsg();
+
+            try {
+                await requestRegistrationOtp({ name, email, password });
+                pendingSignupData = { name, email, password };
+                document.getElementById('otpTargetEmail').textContent = email;
+                setAuthMode('otp');
+                showMsg(`Verification code sent to ${email}. Check your inbox.`, 'success');
+            } catch (err) {
+                showMsg(err.message, 'error', true);
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove('loading');
+                btnText.textContent = 'Send Email Verification Code';
+            }
+        });
+
+        // 3. Register Step 2: verify OTP -> save to Google Sheets + sign in
+        document.getElementById('otpForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!pendingSignupData) { setAuthMode('register'); return; }
+            const btn = document.getElementById('otpBtn');
+            const btnText = document.getElementById('otpBtnText');
+            const code = document.getElementById('otpCode').value.trim().replace(/\s+/g, '');
+
+            if (!/^\d{6}$/.test(code)) {
+                showMsg('Please enter the 6-digit code from your email.', 'error', true);
+                return;
+            }
+
+            btn.disabled = true;
+            btn.classList.add('loading');
+            btnText.textContent = 'Verifying…';
+            clearMsg();
+
+            try {
+                const res = await fetch('/api/auth/register-verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: pendingSignupData.email, code }),
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) throw new Error(data.error || 'Verification failed.');
+                btn.classList.remove('loading');
+                btn.classList.add('success');
+                btnText.textContent = 'Verified! Opening dashboard…';
+                window.location.href = '/admin.html';
+            } catch (err) {
+                showMsg(err.message, 'error', true);
+                btn.disabled = false;
+                btn.classList.remove('loading');
+                btnText.textContent = 'Verify & Sign In';
+            }
+        });
+
+        document.getElementById('resendOtpBtn').addEventListener('click', async () => {
+            if (!pendingSignupData) return;
+            const btn = document.getElementById('resendOtpBtn');
+            btn.disabled = true;
+            btn.textContent = 'Sending…';
+            try {
+                await requestRegistrationOtp(pendingSignupData);
+                showMsg(`Fresh 6-digit code sent to ${pendingSignupData.email}.`, 'success');
+            } catch (err) {
+                showMsg(err.message, 'error', true);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Resend code';
+            }
+        });
+
+        document.getElementById('changeEmailBtn').addEventListener('click', () => {
+            setAuthMode('register');
         });
     </script>
 </body>

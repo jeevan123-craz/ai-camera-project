@@ -51,6 +51,23 @@ db.exec(`
         timestamp TEXT NOT NULL,
         audio_blob BLOB
     );
+    CREATE TABLE IF NOT EXISTS admin_users (
+        email TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        password_hash TEXT,
+        salt TEXT,
+        auth_method TEXT NOT NULL DEFAULT 'email',
+        google_id TEXT,
+        picture TEXT,
+        verified INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        last_login_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    );
 `);
 
 // Migrate existing databases created before next_retry_at or token_usage existed.
@@ -309,6 +326,90 @@ function deleteRecording(id) {
     return Number(db.prepare('DELETE FROM voice_recordings WHERE id = ?').run(id).changes) > 0;
 }
 
+function upsertAdminUser(u) {
+    const email = String(u?.email || '').trim().toLowerCase();
+    if (!email) throw new Error('Admin user requires an email.');
+    const now = new Date().toISOString();
+    db.prepare(`
+        INSERT INTO admin_users (email, name, password_hash, salt, auth_method, google_id, picture, verified, created_at, last_login_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(email) DO UPDATE SET
+            name = COALESCE(NULLIF(excluded.name, ''), admin_users.name),
+            password_hash = COALESCE(excluded.password_hash, admin_users.password_hash),
+            salt = COALESCE(excluded.salt, admin_users.salt),
+            auth_method = excluded.auth_method,
+            google_id = COALESCE(excluded.google_id, admin_users.google_id),
+            picture = COALESCE(excluded.picture, admin_users.picture),
+            verified = MAX(admin_users.verified, excluded.verified),
+            last_login_at = excluded.last_login_at
+    `).run(
+        email,
+        String(u.name || email.split('@')[0]),
+        u.passwordHash || null,
+        u.salt || null,
+        u.authMethod || 'email',
+        u.googleId || null,
+        u.picture || null,
+        u.verified === false ? 0 : 1,
+        u.createdAt || now,
+        u.lastLoginAt || now
+    );
+    return findAdminUserByEmail(email);
+}
+
+function findAdminUserByEmail(email) {
+    const key = String(email || '').trim().toLowerCase();
+    if (!key) return null;
+    const row = db.prepare('SELECT * FROM admin_users WHERE email = ?').get(key);
+    if (!row) return null;
+    return {
+        email: row.email,
+        name: row.name,
+        passwordHash: row.password_hash || null,
+        salt: row.salt || null,
+        authMethod: row.auth_method || 'email',
+        googleId: row.google_id || null,
+        picture: row.picture || null,
+        verified: Boolean(row.verified),
+        createdAt: row.created_at,
+        lastLoginAt: row.last_login_at,
+    };
+}
+
+function listAdminUsers() {
+    return db.prepare('SELECT * FROM admin_users ORDER BY last_login_at DESC').all().map(row => ({
+        email: row.email,
+        name: row.name,
+        passwordHash: row.password_hash || null,
+        salt: row.salt || null,
+        authMethod: row.auth_method || 'email',
+        googleId: row.google_id || null,
+        picture: row.picture || null,
+        verified: Boolean(row.verified),
+        createdAt: row.created_at,
+        lastLoginAt: row.last_login_at,
+    }));
+}
+
+function getSetting(key) {
+    const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(String(key));
+    if (!row) return null;
+    try {
+        return JSON.parse(row.value);
+    } catch (_) {
+        return row.value;
+    }
+}
+
+function setSetting(key, value) {
+    const serialized = typeof value === 'string' ? value : JSON.stringify(value);
+    db.prepare(`
+        INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+    `).run(String(key), serialized, new Date().toISOString());
+    return value;
+}
+
 function close() { db.close(); }
 
 module.exports = {
@@ -330,5 +431,10 @@ module.exports = {
     getRecordings,
     getRecordingAudio,
     deleteRecording,
+    upsertAdminUser,
+    findAdminUserByEmail,
+    listAdminUsers,
+    getSetting,
+    setSetting,
     close,
 };

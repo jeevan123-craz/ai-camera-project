@@ -123,6 +123,66 @@ async function loadGoogleToken() {
     }
 }
 
+async function saveAdminUsers(users) {
+    if (!Array.isArray(users) || !isEnabled()) return false;
+    try {
+        const res = await request('/v1/kv/admin_users', {
+            method: 'PUT',
+            contentType: 'application/json',
+            body: JSON.stringify({ users }),
+            timeoutMs: 10000,
+        });
+        return Boolean(res && res.ok);
+    } catch (err) {
+        console.warn('[CloudStorage] Admin users backup failed:', err.message);
+        return false;
+    }
+}
+
+async function loadAdminUsers() {
+    if (!isEnabled()) return [];
+    try {
+        const res = await request('/v1/kv/admin_users', { method: 'GET', timeoutMs: 10000 });
+        if (!res || !res.ok) return [];
+        const data = await res.json();
+        const payload = data?.data || data?.tokens;
+        return Array.isArray(payload?.users) ? payload.users : [];
+    } catch (err) {
+        console.warn('[CloudStorage] Admin users restore failed:', err.message);
+        return [];
+    }
+}
+
+async function saveBusinessProfile(profile) {
+    if (!profile || !isEnabled()) return false;
+    try {
+        const res = await request('/v1/kv/business_profile', {
+            method: 'PUT',
+            contentType: 'application/json',
+            body: JSON.stringify(profile),
+            timeoutMs: 10000,
+        });
+        return Boolean(res && res.ok);
+    } catch (err) {
+        console.warn('[CloudStorage] Business profile backup failed:', err.message);
+        return false;
+    }
+}
+
+async function loadBusinessProfile() {
+    if (!isEnabled()) return null;
+    try {
+        const res = await request('/v1/kv/business_profile', { method: 'GET', timeoutMs: 10000 });
+        if (!res || !res.ok) return null;
+        const data = await res.json();
+        if (!data?.found) return null;
+        return data.data || data.tokens || null;
+    } catch (err) {
+        console.warn('[CloudStorage] Business profile restore failed:', err.message);
+        return null;
+    }
+}
+
 module.exports = {
     isEnabled,
     uploadRecordingMeta,
@@ -131,4 +191,8 @@ module.exports = {
     downloadRecordingAudio,
     saveGoogleToken,
     loadGoogleToken,
+    saveAdminUsers,
+    loadAdminUsers,
+    saveBusinessProfile,
+    loadBusinessProfile,
 };
