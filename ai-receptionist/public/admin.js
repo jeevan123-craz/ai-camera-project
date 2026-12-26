@@ -208,7 +208,6 @@ function renderAppointments(force = false) {
                 <div class="action-group">
                     <span class="badge badge-success">Confirmed</span>
                     <button class="btn-rx" type="button" onclick="callPatient('${esc(apt.patientName)}', '${esc(apt.phone || '')}')">Call</button>
-                    <button class="btn-rx" type="button" onclick="openRxModal('${esc(apt.patientName)}', '${esc(apt.time)}', '${esc(apt.email || '')}')">Write Rx</button>
                 </div>
             </td>
         </tr>`;
@@ -915,84 +914,6 @@ function stopManualAudioBridge() {
 }
 
 // ════════════════════════════════════════════════
-// Prescription Modal
-// ════════════════════════════════════════════════
-function openRxModal(patientName, appointmentDate, email) {
-    document.getElementById('rxPatientName').value = patientName;
-    document.getElementById('rxPatientDisplay').value = patientName;
-    document.getElementById('rxAppointmentDate').value = appointmentDate;
-    document.getElementById('rxPatientEmail').value = email || '';
-    document.getElementById('rxDiagnosis').value = '';
-    document.getElementById('rxMedicines').value = '';
-    document.getElementById('rxNotes').value = '';
-    document.getElementById('rxModal').classList.add('active');
-}
-
-function closeRxModal() {
-    document.getElementById('rxModal').classList.remove('active');
-}
-
-async function submitPrescription(e) {
-    e.preventDefault();
-    const btn = document.getElementById('rxSubmitBtn');
-    btn.disabled = true;
-    btn.textContent = 'Publishing…';
-
-    const patientName = document.getElementById('rxPatientName').value;
-    const appointmentDate = document.getElementById('rxAppointmentDate').value;
-    const patientEmail = document.getElementById('rxPatientEmail').value.trim();
-    const diagnosis = document.getElementById('rxDiagnosis').value;
-    const notes = document.getElementById('rxNotes').value;
-    const medLines = document.getElementById('rxMedicines').value.split('\n').filter(l => l.trim());
-    const medicines = medLines.map(line => {
-        const parts = line.split('|').map(p => p.trim());
-        return {
-            name: parts[0] || 'Unknown',
-            dosage: parts[1] || 'As directed',
-            duration: parts[2] || '—',
-            instructions: parts[3] || '—'
-        };
-    });
-
-    try {
-        const res = await fetch('/api/doctor/prescription', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                patientName,
-                appointmentDate,
-                patientEmail: patientEmail || undefined,
-                doctorName: 'Dr. Admin',
-                diagnosis,
-                medicines,
-                doctorNotes: notes
-            })
-        });
-        if (res.status === 401) {
-            showToast('Session expired. Please log in again.', 'error');
-            window.location.href = '/login.html';
-            return;
-        }
-        if (res.ok) {
-            const data = await res.json();
-            playAdminNotifySound();
-            if (patientEmail && data.emailed) showToast('Prescription published and emailed.', 'success');
-            else if (patientEmail && !data.emailed) showToast('Published, but email failed.', 'error');
-            else showToast('Prescription published.', 'success');
-            closeRxModal();
-        } else {
-            const err = await res.json();
-            showToast(err.error || 'Failed to publish.', 'error');
-        }
-    } catch (_) {
-        showToast('Network error while publishing prescription.', 'error');
-    } finally {
-        btn.disabled = false;
-        btn.textContent = 'Publish Prescription';
-    }
-}
-
-// ════════════════════════════════════════════════
 // Google Auth Status
 // ════════════════════════════════════════════════
 let gauthPollTimer = null;
@@ -1563,14 +1484,6 @@ const debouncedRenderLogs = debounce(() => renderLogs(true), 150);
 document.getElementById('aptSearch')?.addEventListener('input', debounce(() => renderAppointments(true), 150));
 document.getElementById('recSearch')?.addEventListener('input', debounce(() => renderRecordings(true), 150));
 document.getElementById('aiAboutPrompt')?.addEventListener('input', updatePromptCharCount);
-
-// Close modal on backdrop click or Escape
-document.getElementById('rxModal')?.addEventListener('click', e => {
-    if (e.target.id === 'rxModal') closeRxModal();
-});
-document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeRxModal();
-});
 
 // Resume fresh sync when returning to the tab
 document.addEventListener('visibilitychange', () => {

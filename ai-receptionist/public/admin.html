@@ -36,10 +36,6 @@
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"></rect><path d="M11 18h2"></path></svg>
                     <span>SIM Gateway</span>
                 </a>
-                <a href="/prescription.html" class="nav-item">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 8h4M8 21h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2Z"></path><path d="M9 13h6M9 17h4"></path></svg>
-                    <span>Prescriptions</span>
-                </a>
             </nav>
 
             <div class="sidebar-status-group">
@@ -365,7 +361,7 @@
                     <div class="section-toolbar">
                         <div>
                             <h2 class="section-title">Scheduled Appointments</h2>
-                            <p class="section-desc">Synced directly with Google Calendar. Call patients or issue prescriptions in one click.</p>
+                            <p class="section-desc">Synced directly with Google Calendar. Call patients via SIM in one click.</p>
                         </div>
                         <div class="toolbar-controls">
                             <input id="aptSearch" class="search-input" type="search" placeholder="Search patient or reason…" aria-label="Search appointments">
@@ -646,44 +642,6 @@
                 </footer>
             </div>
         </main>
-    </div>
-
-    <!-- Write Prescription Modal -->
-    <div class="modal" id="rxModal" role="dialog" aria-modal="true" aria-labelledby="rxModalTitle">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h3 class="modal-title" id="rxModalTitle">Write Prescription</h3>
-                <button class="close-btn" type="button" onclick="closeRxModal()" aria-label="Close modal">&times;</button>
-            </div>
-            <form id="rxForm" onsubmit="submitPrescription(event)">
-                <input type="hidden" id="rxPatientName">
-                <input type="hidden" id="rxAppointmentDate">
-                <div class="form-group">
-                    <label for="rxPatientDisplay">Patient</label>
-                    <input type="text" id="rxPatientDisplay" class="form-control" disabled>
-                </div>
-                <div class="form-group">
-                    <label for="rxPatientEmail">Patient Email <span class="label-hint">(optional — emails prescription directly)</span></label>
-                    <input type="email" id="rxPatientEmail" class="form-control" placeholder="patient@example.com">
-                </div>
-                <div class="form-group">
-                    <label for="rxDiagnosis">Diagnosis</label>
-                    <input type="text" id="rxDiagnosis" class="form-control" placeholder="e.g. Viral Fever" required>
-                </div>
-                <div class="form-group">
-                    <label for="rxMedicines">Medicines <span class="label-hint">(Name | Dosage | Duration | Instructions — one per line)</span></label>
-                    <textarea id="rxMedicines" class="form-control" rows="4" placeholder="Paracetamol 500mg | 1 tab | 5 days | After meals&#10;Vitamin C | 1 tab | 7 days | Morning" required></textarea>
-                </div>
-                <div class="form-group">
-                    <label for="rxNotes">Doctor's Notes</label>
-                    <textarea id="rxNotes" class="form-control" rows="2" placeholder="Drink plenty of water…" required></textarea>
-                </div>
-                <div class="modal-actions">
-                    <button type="button" class="btn-secondary" onclick="closeRxModal()">Cancel</button>
-                    <button type="submit" class="btn-primary" id="rxSubmitBtn">Publish Prescription</button>
-                </div>
-            </form>
-        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
