@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <!-- Outer Compass Ring -->
+  <circle cx="120" cy="120" r="88" stroke="currentColor" stroke-width="5.5"/>
+  <!-- Inner Compass Ring -->
+  <circle cx="120" cy="120" r="69" stroke="currentColor" stroke-width="4.5"/>
+
+  <!-- 4 Cardinal Points (N, E, S, W) -->
+  <!-- North -->
+  <polygon points="120,8 131,42 120,34 109,42" fill="currentColor"/>
+  <polygon points="120,8 120,34 109,42" fill="currentColor" opacity="0.28"/>
+  <!-- South -->
+  <polygon points="120,232 109,198 120,206 131,198" fill="currentColor"/>
+  <!-- East -->
+  <polygon points="232,120 198,109 206,120 198,131" fill="currentColor"/>
+  <!-- West -->
+  <polygon points="8,120 42,131 34,120 42,109" fill="currentColor"/>
+
+  <!-- 4 Ordinal Points (NE, SE, SW, NW) -->
+  <polygon points="196,44 176,54 186,64" fill="currentColor"/>
+  <polygon points="196,196 186,176 176,186" fill="currentColor"/>
+  <polygon points="44,196 64,186 54,176" fill="currentColor"/>
+  <polygon points="44,44 54,64 64,54" fill="currentColor"/>
+
+  <!-- Degree Tick Marks between inner and outer rings -->
+  <g stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+    <line x1="150" y1="54" x2="156" y2="41"/>
+    <line x1="186" y1="90" x2="199" y2="84"/>
+    <line x1="186" y1="150" x2="199" y2="156"/>
+    <line x1="150" y1="186" x2="156" y2="199"/>
+    <line x1="90" y1="186" x2="84" y2="199"/>
+    <line x1="54" y1="150" x2="41" y2="156"/>
+    <line x1="54" y1="90" x2="41" y2="84"/>
+    <line x1="90" y1="54" x2="84" y2="41"/>
+  </g>
+
+  <!-- Central Geometric Mountain Range (clipped neatly inside inner circle) -->
+  <defs>
+    <clipPath id="innerCircle">
+      <circle cx="120" cy="120" r="66"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#innerCircle)">
+    <!-- Main Mountain Silhouette -->
+    <path d="M46 150 L85 98 L100 116 L120 74 L144 114 L158 96 L194 150 Z" fill="currentColor"/>
+    <!-- Sunlit Left Snow Facets (negative space matching the mountain crest) -->
+    <path d="M120 84 L106 116 L115 110 L121 124 L126 114 L132 122 L120 84 Z" fill="#ffffff"/>
+    <path d="M85 107 L72 134 L82 126 L88 134 L94 124 L85 107 Z" fill="#ffffff"/>
+    <path d="M158 105 L149 124 L156 120 L161 128 L166 121 L158 105 Z" fill="#ffffff"/>
+    <path d="M106 122 L88 148 L103 148 L113 132 Z" fill="#ffffff"/>
+    <!-- Clean Horizon Water Lines -->
+    <rect x="46" y="150" width="148" height="4.5" fill="currentColor"/>
+    <rect x="52" y="158.5" width="136" height="4" fill="currentColor"/>
+  </g>
+</svg>

@@ -22,7 +22,7 @@ function startCronJobs(whatsappRef) {
                 const when = event.start?.dateTime || event.start?.date;
                 const details = {
                     patientName,
-                    title: 'Appointment reminder — MedGuard Clinic',
+                    title: 'Appointment reminder — Compass Health Clinic',
                     message: `This is a reminder that your appointment is scheduled for ${new Date(when).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}. Please contact the clinic if you need to make a change.`,
                 };
                 const sent = await gmail.sendPatientNotice(email, details);
@@ -37,7 +37,7 @@ function startCronJobs(whatsappRef) {
                 if (!gmail.isValidEmail(email) || !event.id || !storage.claimNotification(event.id, 'follow_up_48h')) continue;
                 const details = {
                     patientName,
-                    title: 'Follow-up from MedGuard Clinic',
+                    title: 'Follow-up from Compass Health Clinic',
                     message: 'We hope your visit went well. Contact the clinic if you need help arranging a follow-up appointment.',
                 };
                 const sent = await gmail.sendPatientNotice(email, details);

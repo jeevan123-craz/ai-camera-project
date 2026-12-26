@@ -1,5 +1,5 @@
 /* ════════════════════════════════════════════════
-   MedGuard AI Receptionist — Browser Client
+   Compass — Axis AI Receptionist Browser Client
    Features:
      · WebSocket live dashboard (appointments + slots)
      · Browser Voice Call via Web Speech API (STT)
@@ -529,8 +529,8 @@ async function handleMicClick() {
         if (DOM.endCallBtn) DOM.endCallBtn.classList.remove('hidden');
 
         const greeting = state.phoneNumber 
-            ? "Hello! I am Alex, assistant of Jeevankishore from MedGuard Clinic. How can I help you today?" 
-            : "Hello! I am Alex from MedGuard Clinic. Welcome! Could you please share your phone number so we can confirm your appointment, or tell me how I can help you today?";
+            ? "Hey! I'm Axis from Compass Clinic. How can I help you today?"
+            : "Hey! I'm Axis from Compass Clinic. Could you share your phone number so we can confirm your booking, or let me know how I can help today?";
         addBubble('ai', greeting);
         await speak(greeting);
         if (state.callActive) startListening();
@@ -611,7 +611,7 @@ function addTypingIndicator() {
     el.className = 'bubble ai';
     el.id = 'typingIndicator';
     el.innerHTML = `
-        <div class="bubble-label">🤖 MedGuard AI</div>
+        <div class="bubble-label">Compass · Axis AI</div>
         <div class="bubble-text typing-dots"><span></span><span></span><span></span></div>
     `;
     DOM.transcriptBody.appendChild(el);
@@ -734,7 +734,7 @@ function addBubble(role, text, isInterim = false, isError = false) {
         `<div class="bubble-time">${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>`;
 
     el.innerHTML = `
-        <div class="bubble-label">${role === 'user' ? 'You' : '🤖 MedGuard AI'}</div>
+        <div class="bubble-label">${role === 'user' ? 'You' : 'Compass · Axis AI'}</div>
         <div class="bubble-text" style="line-height: 1.5;">${formattedText}</div>
         ${timeStamp}
     `;
@@ -815,7 +815,7 @@ function collectTranscript() {
         if (!txtEl) return;
         const t = txtEl.innerText.trim();
         if (!t) return;
-        const who = b.classList.contains('user') ? 'You' : 'MedGuard AI';
+        const who = b.classList.contains('user') ? 'You' : 'Axis (Compass)';
         lines.push(`${who}: ${t}`);
     });
     return lines.join('\n\n');
@@ -833,7 +833,7 @@ function displayWelcomeFlow() {
 
     const welcomeHtml = `
         <div class="welcome-box">
-            <p style="font-size: 0.95rem;"><strong>Hello! I am Alex</strong>, assistant of Jeevankishore from <strong>MedGuard Clinic</strong>. Welcome! 🏥</p>
+            <p style="font-size: 0.95rem;"><strong>Hey! I'm Axis</strong> from <strong>Compass Health Clinic</strong>. Welcome!</p>
             <p style="margin-top:0.45rem; font-size:0.85rem; color:var(--text-muted); line-height: 1.5;">
                 To keep your consultation records synced and receive an <strong>instant confirmation call</strong> via our SIM gateway, please verify your mobile number below:
             </p>
@@ -854,7 +854,7 @@ function displayWelcomeFlow() {
     const el = document.createElement('div');
     el.className = 'bubble ai welcome-bubble';
     el.innerHTML = `
-        <div class="bubble-label">🤖 MedGuard AI · Receptionist</div>
+        <div class="bubble-label">Compass · Axis Receptionist</div>
         <div class="bubble-text">${welcomeHtml}</div>
     `;
     DOM.transcriptBody.appendChild(el);
@@ -938,12 +938,12 @@ window.addEventListener('DOMContentLoaded', () => {
         downloadBtn.addEventListener('click', () => {
             const text = collectTranscript();
             if (!text) return;
-            const header = `MedGuard Clinic — Conversation\n${new Date().toLocaleString()}\n${'─'.repeat(32)}\n\n`;
+            const header = `Compass Health Clinic — Axis Conversation\n${new Date().toLocaleString()}\n${'─'.repeat(32)}\n\n`;
             const blob = new Blob([header + text], { type: 'text/plain' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `medguard-chat-${Date.now()}.txt`;
+            a.download = `compass-chat-${Date.now()}.txt`;
             document.body.appendChild(a);
             a.click();
             a.remove();

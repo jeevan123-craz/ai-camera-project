@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MedGuard AI — Admin Portal</title>
+    <title>Compass — Admin Portal</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="admin.css">
 </head>
 <body>
@@ -15,14 +15,11 @@
         <aside class="sidebar" id="sidebar">
             <div class="logo-container">
                 <div class="logo-icon-box" aria-hidden="true">
-                    <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"></path>
-                        <path d="M12 7v10M7 12h10"></path>
-                    </svg>
+                    <img src="/compass-logo.svg" alt="Compass" class="brand-svg-img">
                 </div>
                 <div>
-                    <h2>MedGuard <span>AI</span></h2>
-                    <span class="sidebar-sub">Operations Portal</span>
+                    <h2>Compass</h2>
+                    <span class="sidebar-sub">Axis Voice OS</span>
                 </div>
             </div>
 
@@ -100,7 +97,7 @@
                             </svg>
                         </div>
                         <div>
-                            <div class="print-clinic-kicker">MedGuard Health Clinic · Clinical Operations</div>
+                            <div class="print-clinic-kicker">Compass Health Clinic · Clinical Operations</div>
                             <h1 class="print-doc-title">Executive Appointments &amp; Telemetry Report</h1>
                             <div class="print-clinic-address">123 Health Ave, Medical District, NY 10001 &bull; Mon–Fri, 9:00 AM – 6:00 PM</div>
                         </div>
@@ -124,11 +121,11 @@
                 <header class="main-header">
                     <div class="header-copy">
                         <div class="header-kicker">
-                            <span class="live-chip"><span class="live-dot"></span>Live Operations</span>
+                            <span class="live-chip"><span class="live-dot"></span>Always-On Operations</span>
                             <span class="sync-stamp" id="lastSyncLabel">Syncing…</span>
                         </div>
-                        <h1>Clinic Dashboard</h1>
-                        <p>Appointments, cellular AI voice recordings, and real-time clinic activity.</p>
+                        <h1>Compass <em>Command</em></h1>
+                        <p>Axis AI cellular calling, permanent cloud recordings, and live clinic scheduling.</p>
                     </div>
                     <div class="header-actions">
                         <button class="btn-call-primary" type="button" onclick="openDialerTab()" title="Open SIM Phone Dialer">
@@ -413,7 +410,7 @@
                             <div class="card ai-card auto-answer-card">
                                 <div class="auto-answer-copy">
                                     <div class="auto-answer-title">Auto-Answer Incoming SIM Calls</div>
-                                    <div class="auto-answer-desc" id="aiAutoAnswerDesc">When enabled, your connected phone automatically answers incoming calls and hands them to MedGuard AI.</div>
+                                    <div class="auto-answer-desc" id="aiAutoAnswerDesc">When enabled, your connected phone automatically answers incoming calls and hands them to Axis AI.</div>
                                 </div>
                                 <label class="switch" aria-label="Toggle Auto-Answer">
                                     <input type="checkbox" id="aiAutoAnswerToggle" onchange="quickToggleAutoAnswer(this.checked)">
@@ -471,7 +468,7 @@
                                 </div>
                                 <div class="form-group">
                                     <label for="aiOwnerName">Clinic / Receptionist Owner Name</label>
-                                    <input type="text" id="aiOwnerName" class="form-control" maxlength="80" placeholder="MedGuard Health Clinic">
+                                    <input type="text" id="aiOwnerName" class="form-control" maxlength="80" placeholder="Compass Health Clinic">
                                 </div>
                                 <div class="preset-row">
                                     <span class="preset-label">Quick Presets:</span>
@@ -630,7 +627,7 @@
                 <!-- Print-Only Executive Sign-Off Footer -->
                 <footer class="print-only print-footer">
                     <div class="print-footer-note">
-                        <strong>CONFIDENTIAL CLINICAL OPERATIONS DOCUMENT</strong> — Generated automatically by MedGuard AI Admin Portal. Contains patient scheduling and telephony telemetry intended solely for authorized clinic personnel.
+                        <strong>CONFIDENTIAL CLINICAL OPERATIONS DOCUMENT</strong> — Generated automatically by Compass Admin Portal. Contains patient scheduling and telephony telemetry intended solely for authorized clinic personnel.
                     </div>
                     <div class="print-signatures">
                         <div class="print-sig-col">

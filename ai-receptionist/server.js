@@ -89,9 +89,9 @@ const chatLimiter = rateLimit({
     legacyHeaders: false,
 });
 
-// ── Cookie Auth for Admin ──
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'medguard123';
-const AUTH_TOKEN = crypto.createHmac('sha256', ADMIN_PASSWORD).update('medguard-admin-session-v2').digest('hex');
+// ── Cookie Auth for Admin (30-day session, rotated token forces fresh login on upgrade) ──
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'compass123';
+const AUTH_TOKEN = crypto.createHmac('sha256', ADMIN_PASSWORD).update('compass-admin-session-v3').digest('hex');
 
 const adminAuth = (req, res, next) => {
     if (req.cookies && req.cookies.admin_token === AUTH_TOKEN) {
@@ -115,13 +115,16 @@ app.get('/admin.html', adminAuth, (_req, _res, next) => {
 app.post('/api/login', (req, res) => {
     const { username, password } = req.body || {};
     const userOk = !username || String(username).trim().toLowerCase() === 'admin';
-    if (userOk && password === ADMIN_PASSWORD) {
+    const acceptedPasswords = process.env.ADMIN_PASSWORD
+        ? [process.env.ADMIN_PASSWORD]
+        : ['compass123', 'medguard123'];
+    if (userOk && acceptedPasswords.includes(password)) {
         const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
         res.cookie('admin_token', AUTH_TOKEN, {
             httpOnly: true,
             sameSite: 'lax',
             secure: isHttps,
-            maxAge: 24 * 60 * 60 * 1000, // 1 day
+            maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days (no premature timeout)
         });
         return res.json({ success: true });
     }
@@ -370,7 +373,7 @@ async function fetchAndAttachTranscript(callId, recordingId, attempt = 1) {
     }
 }
 
-function recordCallAudio(callId, patientName, dialPhone, doctorName = 'MedGuard Team', reason = 'SIM Voice Call', options = {}) {
+function recordCallAudio(callId, patientName, dialPhone, doctorName = 'Compass Team', reason = 'SIM Voice Call', options = {}) {
     const direction = options.direction === 'incoming' ? 'incoming' : 'outgoing';
     const initialStatus = options.initialStatus || 'In Call (Recording...)';
     const deviceLabel = options.deviceLabel || null;
@@ -534,8 +537,7 @@ async function placeConfirmationCall(patientName, patientPhone, doctorName, time
     const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
 
     try {
-        // Set dynamic conversational instructions for Alex:
-        // She speaks naturally, warmly, and ACTIVELY LISTENS to whatever the patient says!
+        // Set dynamic conversational instructions for Axis:
         await fetch(`${openlineUrl}/v1/agent`, {
             method: 'PUT',
             headers: {
@@ -543,17 +545,17 @@ async function placeConfirmationCall(patientName, patientPhone, doctorName, time
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                ownerName: 'Jeevankishore',
-                about: `You are Alex, the friendly virtual AI receptionist for MedGuard Health Clinic calling patient ${patientName} on their phone.
+                ownerName: 'Compass Health Clinic',
+                about: `You are Axis, the warm, natural, friendly virtual AI receptionist for Compass Health Clinic calling patient ${patientName} on their phone.
 Appointment Details:
 - Patient Name: ${patientName}
 - Doctor: ${doctorName}
 - Date & Time: ${readableTime}
 - Reason: ${reason}
-- Clinic Address: 123 Health Ave, Medical District, NY 10001 (Mon-Fri 9:00 AM - 6:00 PM)
+- Clinic Address: 123 Health Ave, Medical District, NY 10001 (Mon-Fri 9:00 AM - 6:00 PM, Sat 10:00 AM - 2:00 PM)
 
 Call Instructions:
-1. When the call connects, immediately greet ${patientName} warmly: "Hello ${patientName}! This is Alex calling from MedGuard Clinic. I'm calling to confirm your appointment with ${doctorName} on ${readableTime}. How are you doing today?"
+1. When the call connects, immediately greet ${patientName} warmly and casually: "Hey ${patientName}! This is Axis calling from Compass Clinic. Just calling to confirm your appointment with ${doctorName} on ${readableTime} — how's it going?"
 2. Actively listen to whatever ${patientName} says and respond naturally in real time!
 3. If they confirm the appointment, thank them warmly and advise arriving 10 minutes early.
 4. If they want to change or reschedule the appointment, ask for their preferred time and use the reschedule_appointment tool.
@@ -891,7 +893,7 @@ app.post('/chat', chatLimiter, async (req, res) => {
         const waMatch = aiResponse.match(waRegex);
         if (waMatch) {
             const phoneNumber = waMatch[1].trim();
-            const messageToSend = `Hello from MedGuard Clinic! Here is the information you requested:\n\n📍 *Location:* 123 Health Ave, Medical District, NY 10001\n🚨 *Emergency Hotline:* 911 or +1-800-MED-HELP\n🕒 *Hours:* Mon-Fri, 9am - 6pm\n\nThank you for choosing MedGuard!`;
+            const messageToSend = `Hello from Compass Health Clinic! Here is the information you requested:\n\n📍 *Location:* 123 Health Ave, Medical District, NY 10001\n🚨 *Emergency Hotline:* 911 or +1-800-MED-HELP\n🕒 *Hours:* Mon-Fri, 9am - 6pm\n\nThank you for choosing Compass!`;
             whatsapp.sendDirectMessage(phoneNumber, messageToSend);
             aiResponse = aiResponse.replace(waRegex, '').trim();
             console.log(`[INFO] Sent WhatsApp clinic details to ${phoneNumber}`);
@@ -1156,7 +1158,7 @@ app.post('/api/openline/webhook', (req, res) => {
             call.id,
             patientName,
             remoteNumber,
-            'MedGuard AI Receptionist',
+            'Axis AI Receptionist',
             direction === 'incoming' ? 'Incoming SIM Call' : 'Outbound SIM Call',
             { direction, initialStatus, deviceLabel }
         );
@@ -1168,7 +1170,7 @@ app.post('/api/openline/webhook', (req, res) => {
             call.id,
             patientName,
             remoteNumber,
-            'MedGuard AI Receptionist',
+            'Axis AI Receptionist',
             direction === 'incoming' ? 'Incoming SIM Call' : 'Outbound SIM Call',
             { direction, initialStatus: 'In Call (Recording...)', deviceLabel }
         );
@@ -1189,7 +1191,7 @@ app.post('/api/openline/webhook', (req, res) => {
                 direction,
                 patientName,
                 phone: remoteNumber,
-                doctorName: 'MedGuard AI Receptionist',
+                doctorName: 'Axis AI Receptionist',
                 time: formatCallTimeIst(new Date()),
                 reason: direction === 'incoming' ? 'Incoming SIM Call' : 'Outbound SIM Call',
                 provider: `${deviceLabel} · Gemini Live`,
@@ -1239,7 +1241,7 @@ app.post('/api/openline/dial', adminAuth, async (req, res) => {
                 callId,
                 labelName,
                 cleaned,
-                useManual ? 'Manual Admin Call' : 'MedGuard AI Receptionist',
+                useManual ? 'Manual Admin Call' : 'Axis AI Receptionist',
                 useManual ? 'Manual Mic Dialer Call' : 'AI Dialer Call',
                 {
                     direction: 'outgoing',
@@ -1391,7 +1393,7 @@ app.put('/api/openline/agent', adminAuth, async (req, res) => {
         addLog(
             'Admin',
             'system',
-            `Updated AI Receptionist: Auto-Answer ${s.autoAnswer ? 'ON' : 'OFF'}, Voice ${s.voice || 'Kore'}, Clinic "${s.ownerName || 'MedGuard'}"`,
+            `Updated AI Receptionist: Auto-Answer ${s.autoAnswer ? 'ON' : 'OFF'}, Voice ${s.voice || 'Aoede'}, Clinic "${s.ownerName || 'Compass'}"`,
             'ai-settings'
         );
         broadcastDashboardUpdate();
@@ -1439,7 +1441,7 @@ app.post('/api/call-patient', adminAuth, async (req, res) => {
     const openlineKey = process.env.OPENLINE_API_KEY || 'medguard-secret-key-2026';
 
     try {
-        // Set dynamic conversational prompt so Alex introduces herself and actively listens to the patient
+        // Set dynamic conversational prompt so Axis introduces themselves and actively listens to the patient
         await fetch(`${openlineUrl}/v1/agent`, {
             method: 'PUT',
             headers: {
@@ -1447,12 +1449,12 @@ app.post('/api/call-patient', adminAuth, async (req, res) => {
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                ownerName: 'Jeevankishore',
-                about: `You are Alex, the friendly virtual AI receptionist for MedGuard Health Clinic calling patient ${patientName}.
+                ownerName: 'Compass Health Clinic',
+                about: `You are Axis, the warm, friendly virtual AI receptionist for Compass Health Clinic calling patient ${patientName}.
 You are calling to follow up and assist them with their clinic appointments, health checkup, or clinic questions.
 
 Call Instructions:
-1. Greet ${patientName} warmly: "Hello ${patientName}! This is Alex calling from MedGuard Health Clinic. How are you doing today? How can I help you with your health care or appointment?"
+1. Greet ${patientName} warmly and casually: "Hey ${patientName}! This is Axis calling from Compass Clinic. How are you doing today? How can I help with your appointment?"
 2. Actively listen to whatever ${patientName} says!
 3. If they want to book, reschedule, or cancel appointments, use the respective tools.
 4. If they ask about the clinic address, explain 123 Health Ave, Medical District, NY 10001 (Mon-Fri 9am-6pm) and offer to email directions using send_clinic_location.
@@ -1497,7 +1499,7 @@ app.post('/api/voice', async (req, res) => {
     
     addLog('Twilio', 'system', `Call connected for ${patientName}`, callSid);
     
-    await speakWithTwiml(twiml, `Hello ${patientName}! This is Alex from MedGuard Clinic. How can I help you today?`, baseUrl);
+    await speakWithTwiml(twiml, `Hey ${patientName}! This is Axis from Compass Clinic. How can I help you today?`, baseUrl);
     twiml.gather({
         input: 'speech',
         action: '/api/voice/process',

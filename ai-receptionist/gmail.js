@@ -25,7 +25,7 @@ function wrapEmailShell(bannerTitle, bannerSubtitle, bodyHtml) {
     <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 560px; margin: 0 auto; background:#ffffff;">
         <div style="background: linear-gradient(135deg, #6366f1, #4338ca); border-radius: 12px 12px 0 0; padding: 32px 28px; text-align: center; color: #ffffff;">
             <div style="font-size: 32px; margin-bottom: 8px;">🏥</div>
-            <div style="font-size: 20px; font-weight: 700;">MedGuard Clinic</div>
+            <div style="font-size: 20px; font-weight: 700;">Compass Health Clinic</div>
             <div style="font-size: 14px; opacity: 0.85; margin-top: 4px;">${escapeHtml(bannerTitle)}</div>
         </div>
         <div style="border: 1px solid #e2e8f0; border-top: none; border-radius: 0 0 12px 12px; padding: 28px; color: #1e293b;">
@@ -102,14 +102,14 @@ async function sendAppointmentConfirmation(toEmail, { patientName, time, doctorN
         </table>
     `;
 
-    return sendRaw(toEmail, '✅ Appointment Confirmed — MedGuard Clinic', wrapEmailShell('Appointment Confirmed', '', body));
+    return sendRaw(toEmail, '✅ Appointment Confirmed — Compass Health Clinic', wrapEmailShell('Appointment Confirmed', '', body));
 }
 
 async function sendLocationEmail(toEmail, patientName = 'Valued Patient') {
     if (!isValidEmail(toEmail)) return false;
     const body = `
         <p style="margin:0 0 16px;">Hello ${escapeHtml(patientName)},</p>
-        <p style="margin:0 0 16px;">Here are the location and visiting details you requested for <strong>MedGuard Clinic</strong>:</p>
+        <p style="margin:0 0 16px;">Here are the location and visiting details you requested for <strong>Compass Health Clinic</strong>:</p>
         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:16px; margin-bottom:20px;">
             <p style="margin:0 0 8px;">📍 <strong>Address:</strong> 123 Health Ave, Medical District, NY 10001</p>
             <p style="margin:0 0 8px;">🕒 <strong>Clinic Hours:</strong> Monday – Friday, 9:00 AM – 6:00 PM | Saturday, 10:00 AM – 2:00 PM</p>
@@ -118,7 +118,7 @@ async function sendLocationEmail(toEmail, patientName = 'Valued Patient') {
         </div>
         <p style="margin:0 0 16px;">If you have an appointment, please arrive 10 minutes before your scheduled slot. We look forward to seeing you!</p>
     `;
-    return sendRaw(toEmail, '📍 MedGuard Clinic Location & Visiting Information', wrapEmailShell('Clinic Location & Directions', '', body));
+    return sendRaw(toEmail, '📍 Compass Health Clinic Location & Visiting Information', wrapEmailShell('Clinic Location & Directions', '', body));
 }
 
 function sendClinicLocation(toEmail, patientName = 'there') {
@@ -127,7 +127,7 @@ function sendClinicLocation(toEmail, patientName = 'there') {
 
 async function sendPatientNotice(toEmail, { patientName, title, message }) {
     if (!isValidEmail(toEmail)) return false;
-    const safeTitle = String(title || 'Notice from MedGuard Clinic');
+    const safeTitle = String(title || 'Notice from Compass Health Clinic');
     const body = `<p>Hello ${escapeHtml(patientName || 'there')},</p><p>${escapeHtml(message)}</p>`;
     return sendRaw(toEmail, safeTitle, wrapEmailShell(safeTitle, '', body));
 }
@@ -170,7 +170,7 @@ async function sendPrescriptionEmail(toEmail, { patientName, doctorName, diagnos
         <p style="margin-top:20px; font-size:11px; color:#94a3b8;">⚠️ This is a digital copy for your convenience. Always consult your healthcare provider directly before taking any medications.</p>
     `;
 
-    return sendRaw(toEmail, '📋 Your Prescription — MedGuard Clinic', wrapEmailShell('Prescription Ready', '', body));
+    return sendRaw(toEmail, '📋 Your Prescription — Compass Health Clinic', wrapEmailShell('Prescription Ready', '', body));
 }
 
 module.exports = {

@@ -76,7 +76,7 @@ async function processUserInput(callSid, userInput, language = 'en-US', patientH
             history: [
                 { 
                     role: 'assistant', 
-                    content: "Hello! I am Alex, assistant of Jeevankishore from MedGuard Clinic. How can I help you today?" 
+                    content: "Hey! I'm Axis from Compass Health Clinic. How can I help you today?" 
                 }
             ] 
         };
@@ -146,7 +146,7 @@ ${knowledgeBaseText}
 ${patientHistory ? `PATIENT HISTORY (RETURNING PATIENT):\nThis patient has visited before. ${patientHistory.lastVisitDate ? 'Last visit on: ' + patientHistory.lastVisitDate + ' for ' + patientHistory.reason + ' with ' + patientHistory.doctor : ''}\nUse this intelligently:\n- Greet them warmly back (once, in the first reply only).\n- If their new complaint sounds related to the last visit's reason, proactively offer the SAME doctor first ("Would you like to see ${patientHistory.doctor || 'the same doctor'} again?").\n- If they book again, you may reuse their name from history — but still confirm it once before booking.` : ''}
 
 REDUNDANCY GUARD:
-- Do NOT introduce yourself as Alex or Jeevankishore's assistant in every message. You should ONLY introduce yourself in the very first greeting or if explicitly asked who you are.
+- Do NOT introduce yourself as Axis or Jeevankishore's assistant in every message. You should ONLY introduce yourself in the very first greeting or if explicitly asked who you are.
 - In subsequent turns, jump directly into answering the patient's question or helping them with their booking without greeting them by name or repeating your intro.
 - If the patient gives their phone number (e.g. "my number is 9442922888" or just "9442922888"), acknowledge it warmly: "Thank you! I have noted your phone number." and continue with their request.
 

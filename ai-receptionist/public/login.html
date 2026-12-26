@@ -3,561 +3,253 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Access — MedGuard AI</title>
+    <title>Welcome Back — Compass Admin</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        :root {
-            --bg:           #0a0910;
-            --surface:      rgba(255, 255, 255, 0.038);
-            --surface-2:    rgba(10, 9, 16, 0.62);
-            --border:       rgba(255, 255, 255, 0.09);
-            --border-hi:    rgba(255, 255, 255, 0.17);
-
-            --text:         #efecf7;
-            --text-sub:     #a09ab3;
-            --text-muted:   #635d78;
-
-            --indigo:       #6366f1;
-            --indigo-light: #a5a6f6;
-            --indigo-dark:  #4338ca;
-            --indigo-glow:  rgba(99, 102, 241, 0.42);
-
-            --gold:         #e8c27a;
-            --gold-soft:    rgba(232, 194, 122, 0.1);
-            --gold-border:  rgba(232, 194, 122, 0.28);
-
-            --emerald:      #10b981;
-            --emerald-glow: rgba(16, 185, 129, 0.38);
-            --rose:         #fb7185;
-
-            --font-display: 'Fraunces', Georgia, serif;
-            --font-body:    'Outfit', system-ui, -apple-system, sans-serif;
-            --ease:         0.24s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-
         *, *::before, *::after {
             box-sizing: border-box;
             margin: 0;
             padding: 0;
         }
 
+        :root {
+            --bg-outer: #eceef2;
+            --surface: #ffffff;
+            --input-bg: #f4f5f7;
+            --input-border: #e5e7eb;
+            --ink: #111318;
+            --ink-2: #3f4450;
+            --muted: #717684;
+            --cta: #15161c;
+            --cta-hover: #000000;
+            --emerald: #059669;
+            --rose: #dc2626;
+        }
+
         html, body {
             min-height: 100%;
-            font-family: var(--font-body);
-            background: var(--bg);
-            color: var(--text);
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background:
+                radial-gradient(circle at 18% 15%, rgba(217, 119, 6, 0.06), transparent 45%),
+                radial-gradient(circle at 82% 85%, rgba(15, 23, 42, 0.06), transparent 48%),
+                var(--bg-outer);
+            color: var(--ink);
             -webkit-font-smoothing: antialiased;
-            overflow-x: hidden;
         }
 
-        /* ── Ambient Obsidian Aurora Backdrop (matches MedGuard Receptionist) ── */
-        .aurora {
-            position: fixed;
-            inset: 0;
-            z-index: 0;
-            overflow: hidden;
-            pointer-events: none;
-        }
-
-        .aurora-blob {
-            position: absolute;
-            border-radius: 50%;
-            filter: blur(95px);
-            opacity: 0.55;
-            will-change: transform;
-        }
-
-        .aurora-1 {
-            width: 48vw;
-            height: 48vw;
-            top: -16vw;
-            left: -8vw;
-            background: radial-gradient(circle at 35% 35%, rgba(99, 102, 241, 0.58), transparent 68%);
-            animation: drift-1 22s ease-in-out infinite;
-        }
-
-        .aurora-2 {
-            width: 42vw;
-            height: 42vw;
-            top: -10vw;
-            right: -12vw;
-            background: radial-gradient(circle at 55% 40%, rgba(232, 194, 122, 0.34), transparent 66%);
-            animation: drift-2 27s ease-in-out infinite;
-        }
-
-        .aurora-3 {
-            width: 44vw;
-            height: 44vw;
-            bottom: -18vw;
-            right: 10vw;
-            background: radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.26), transparent 68%);
-            animation: drift-3 30s ease-in-out infinite;
-        }
-
-        @keyframes drift-1 {
-            0%, 100% { transform: translate(0, 0) scale(1); }
-            50%      { transform: translate(6vw, 5vw) scale(1.12); }
-        }
-        @keyframes drift-2 {
-            0%, 100% { transform: translate(0, 0) scale(1.06); }
-            50%      { transform: translate(-5vw, 6vw) scale(0.92); }
-        }
-        @keyframes drift-3 {
-            0%, 100% { transform: translate(0, 0) scale(1); }
-            50%      { transform: translate(-7vw, -5vw) scale(1.14); }
-        }
-
-        /* Subtle radial architectural vignette & fine starlight grid */
-        .bg-grid {
-            position: fixed;
-            inset: 0;
-            z-index: 0;
-            pointer-events: none;
-            background-image: radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
-            background-size: 32px 32px;
-            mask-image: radial-gradient(circle at 50% 48%, #000 10%, transparent 72%);
-            -webkit-mask-image: radial-gradient(circle at 50% 48%, #000 10%, transparent 72%);
-        }
-
-        /* ── Page Shell ── */
-        .page-shell {
-            position: relative;
-            z-index: 2;
+        .login-stage {
             min-height: 100dvh;
+            display: grid;
+            place-items: center;
+            padding: clamp(1rem, 3vw, 2.25rem);
+        }
+
+        /* Crisp editorial split frame matching reference */
+        .login-frame {
+            width: 100%;
+            max-width: 1040px;
+            min-height: 620px;
+            background: var(--surface);
+            border-radius: 24px;
+            padding: 16px;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+            gap: 12px;
+            box-shadow:
+                0 32px 70px -22px rgba(15, 23, 42, 0.16),
+                0 4px 18px rgba(15, 23, 42, 0.05);
+            border: 1px solid rgba(15, 23, 42, 0.06);
+        }
+
+        /* ── Left Auth Column ── */
+        .auth-col {
             display: flex;
             flex-direction: column;
-            padding: 1.5rem clamp(1.25rem, 4vw, 3rem) 2rem;
-        }
-
-        /* ── Minimal Top Bar ── */
-        .top-bar {
-            width: 100%;
-            max-width: 1120px;
-            margin: 0 auto;
-            display: flex;
-            align-items: center;
             justify-content: space-between;
-            gap: 1rem;
+            padding: clamp(1.5rem, 3.5vw, 2.75rem) clamp(1.25rem, 3.5vw, 3rem);
         }
 
-        .brand-link {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.75rem;
-            text-decoration: none;
-            color: var(--text);
-        }
-
-        .brand-orb {
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            display: grid;
-            place-items: center;
-            background: radial-gradient(circle at 35% 30%, rgba(99, 102, 241, 0.38), rgba(99, 102, 241, 0.05) 72%);
-            border: 1px solid rgba(165, 166, 246, 0.32);
-            box-shadow: 0 0 22px rgba(99, 102, 241, 0.25);
-        }
-
-        .brand-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: var(--indigo-light);
-            box-shadow: 0 0 14px var(--indigo);
-            animation: soft-pulse 2.6s ease-in-out infinite;
-        }
-
-        @keyframes soft-pulse {
-            0%, 100% { transform: scale(1); opacity: 0.9; }
-            50%      { transform: scale(1.28); opacity: 1; }
-        }
-
-        .brand-title {
-            font-family: var(--font-display);
-            font-size: 1.3rem;
-            font-weight: 600;
-            letter-spacing: 0.15px;
-        }
-
-        .brand-title span {
-            color: var(--indigo-light);
-            font-style: italic;
-            font-weight: 500;
-        }
-
-        .top-pills {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-        }
-
-        .status-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.48rem;
-            padding: 0.38rem 0.85rem;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.036);
-            border: 1px solid var(--border);
-            backdrop-filter: blur(18px);
-            -webkit-backdrop-filter: blur(18px);
-            font-size: 0.78rem;
-            color: var(--text-sub);
-        }
-
-        .live-dot {
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: var(--emerald);
-            box-shadow: 0 0 9px var(--emerald-glow);
-        }
-
-        .gold-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-            padding: 0.38rem 0.82rem;
-            border-radius: 999px;
-            background: var(--gold-soft);
-            border: 1px solid var(--gold-border);
-            color: var(--gold);
-            font-size: 0.75rem;
-            font-weight: 500;
-            letter-spacing: 0.25px;
-        }
-
-        /* ── Centered Luxury Glass Card ── */
-        .center-stage {
-            flex: 1;
-            display: grid;
-            place-items: center;
-            padding: 2rem 0 1.25rem;
-        }
-
-        .glass-card {
-            --mx: 50%;
-            --my: 0%;
-            position: relative;
+        .auth-inner {
             width: 100%;
-            max-width: 438px;
-            border-radius: 26px;
-            padding: 2.6rem 2.25rem 2.1rem;
-            background: linear-gradient(165deg, rgba(255, 255, 255, 0.062) 0%, rgba(255, 255, 255, 0.022) 100%);
-            border: 1px solid var(--border);
-            backdrop-filter: blur(28px) saturate(140%);
-            -webkit-backdrop-filter: blur(28px) saturate(140%);
-            box-shadow:
-                0 32px 80px -24px rgba(0, 0, 0, 0.78),
-                0 0 0 1px rgba(255, 255, 255, 0.03) inset,
-                0 1px 0 0 rgba(255, 255, 255, 0.16) inset;
-            overflow: hidden;
-            animation: card-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            max-width: 340px;
+            margin: auto;
         }
 
-        /* Pointer-tracking soft specular sheen */
-        .glass-card::before {
-            content: '';
-            position: absolute;
-            inset: 0;
-            border-radius: inherit;
-            background: radial-gradient(360px circle at var(--mx) var(--my), rgba(165, 166, 246, 0.13), transparent 60%);
-            pointer-events: none;
-            opacity: 0;
-            transition: opacity 0.35s ease;
+        .auth-inner.shake {
+            animation: cardShake 0.34s ease;
         }
 
-        .glass-card:hover::before {
-            opacity: 1;
-        }
-
-        /* Delicate gold-indigo top hairline accent */
-        .glass-card::after {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 16%;
-            right: 16%;
-            height: 1px;
-            background: linear-gradient(90deg, transparent, rgba(232, 194, 122, 0.65), rgba(165, 166, 246, 0.75), transparent);
-            pointer-events: none;
-        }
-
-        @keyframes card-rise {
-            from { opacity: 0; transform: translateY(18px) scale(0.985); }
-            to   { opacity: 1; transform: translateY(0) scale(1); }
-        }
-
-        .glass-card.shake {
-            animation: card-shake 0.36s ease;
-        }
-
-        @keyframes card-shake {
+        @keyframes cardShake {
             0%, 100% { transform: translateX(0); }
-            20% { transform: translateX(-8px); }
-            45% { transform: translateX(7px); }
+            20% { transform: translateX(-7px); }
+            45% { transform: translateX(6px); }
             70% { transform: translateX(-4px); }
             85% { transform: translateX(3px); }
         }
 
-        /* ── Card Emblem & Editorial Header ── */
-        .card-head {
+        .logo-header {
             text-align: center;
-            margin-bottom: 2rem;
-            position: relative;
-            z-index: 1;
+            margin-bottom: 1.75rem;
         }
 
-        .emblem-wrap {
-            position: relative;
-            width: 72px;
-            height: 72px;
-            margin: 0 auto 1.25rem;
-            display: grid;
-            place-items: center;
+        .compass-logo {
+            width: 62px;
+            height: 62px;
+            display: block;
+            margin: 0 auto 0.9rem;
+            object-fit: contain;
         }
 
-        .emblem-ring {
-            position: absolute;
-            inset: -5px;
-            border-radius: 50%;
-            border: 1px solid rgba(232, 194, 122, 0.28);
-            animation: halo-breathe 4.5s ease-in-out infinite;
-        }
-
-        .emblem-ring-2 {
-            position: absolute;
-            inset: -13px;
-            border-radius: 50%;
-            border: 1px solid rgba(99, 102, 241, 0.16);
-            animation: halo-breathe 4.5s ease-in-out 0.9s infinite;
-        }
-
-        @keyframes halo-breathe {
-            0%, 100% { transform: scale(1); opacity: 0.45; }
-            50%      { transform: scale(1.07); opacity: 0.9; }
-        }
-
-        .emblem-core {
-            width: 64px;
-            height: 64px;
-            border-radius: 20px;
-            background: linear-gradient(145deg, rgba(99, 102, 241, 0.3), rgba(67, 56, 202, 0.16));
-            border: 1px solid rgba(165, 166, 246, 0.35);
-            box-shadow: 0 0 36px rgba(99, 102, 241, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.24);
-            display: grid;
-            place-items: center;
-            color: #f5f3ff;
-        }
-
-        .eyebrow {
+        .brand-kicker {
+            display: inline-block;
             font-size: 0.7rem;
-            font-weight: 600;
+            font-weight: 700;
+            letter-spacing: 0.16em;
             text-transform: uppercase;
-            letter-spacing: 0.18em;
-            color: var(--gold);
-            margin-bottom: 0.5rem;
+            color: var(--muted);
+            margin-bottom: 0.35rem;
         }
 
-        .card-title {
-            font-family: var(--font-display);
-            font-size: 2rem;
-            font-weight: 500;
+        .welcome-title {
+            font-size: 1.75rem;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            color: var(--ink);
             line-height: 1.15;
-            letter-spacing: -0.015em;
-            color: var(--text);
-            margin-bottom: 0.45rem;
+            margin-bottom: 0.38rem;
         }
 
-        .card-title em {
-            font-style: italic;
-            font-weight: 400;
-            background: linear-gradient(110deg, #c7c8ff 0%, #e8c27a 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
+        .welcome-sub {
+            font-size: 0.85rem;
+            color: var(--muted);
+            font-weight: 500;
         }
 
-        .card-sub {
-            font-size: 0.88rem;
-            color: var(--text-sub);
-            line-height: 1.5;
-        }
-
-        /* ── Error Alert ── */
         .error-msg {
             display: none;
             align-items: center;
-            gap: 0.55rem;
-            padding: 0.76rem 0.95rem;
-            border-radius: 12px;
-            background: rgba(244, 63, 94, 0.12);
-            border: 1px solid rgba(251, 113, 133, 0.32);
-            color: #fda4af;
-            font-size: 0.83rem;
-            font-weight: 500;
-            margin-bottom: 1.2rem;
-            position: relative;
-            z-index: 1;
+            gap: 0.5rem;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #b91c1c;
+            padding: 0.68rem 0.85rem;
+            border-radius: 10px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
         }
 
         .error-msg.visible {
             display: flex;
         }
 
-        /* ── Form Controls ── */
-        form {
-            position: relative;
-            z-index: 1;
-        }
-
         .form-group {
-            margin-bottom: 1.15rem;
+            margin-bottom: 1rem;
         }
 
         .label-row {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 0.45rem;
+            margin-bottom: 0.4rem;
         }
 
         .form-label {
-            font-size: 0.74rem;
+            font-size: 0.78rem;
             font-weight: 600;
-            letter-spacing: 0.09em;
-            text-transform: uppercase;
-            color: var(--text-sub);
+            color: var(--ink-2);
         }
 
         .caps-hint {
             display: none;
-            font-size: 0.72rem;
-            font-weight: 600;
-            color: var(--gold);
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: #d97706;
         }
 
         .caps-hint.visible {
             display: inline;
         }
 
-        .input-shell {
+        .input-wrap {
             position: relative;
             display: flex;
             align-items: center;
         }
 
-        .input-icon {
-            position: absolute;
-            left: 0.95rem;
-            color: var(--text-muted);
-            display: grid;
-            place-items: center;
-            pointer-events: none;
-            transition: color var(--ease);
-        }
-
         .form-input {
             width: 100%;
-            height: 49px;
-            padding: 0 1rem 0 2.85rem;
-            border-radius: 13px;
-            border: 1px solid var(--border);
-            background: var(--surface-2);
-            color: var(--text);
-            font-family: var(--font-body);
-            font-size: 0.95rem;
-            font-weight: 400;
+            height: 44px;
+            padding: 0 0.9rem;
+            border-radius: 10px;
+            border: 1.5px solid var(--input-border);
+            background: var(--input-bg);
+            color: var(--ink);
+            font-family: inherit;
+            font-size: 0.88rem;
+            font-weight: 500;
             outline: none;
-            transition: border-color var(--ease), box-shadow var(--ease), background-color var(--ease);
+            transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
         }
 
         .form-input::placeholder {
-            color: var(--text-muted);
-        }
-
-        .form-input:hover {
-            border-color: var(--border-hi);
+            color: #9ca3af;
         }
 
         .form-input:focus {
-            background: rgba(14, 13, 24, 0.85);
-            border-color: rgba(129, 140, 248, 0.7);
-            box-shadow: 0 0 0 3.5px rgba(99, 102, 241, 0.2), 0 0 24px -6px rgba(99, 102, 241, 0.38);
-        }
-
-        .input-shell:focus-within .input-icon {
-            color: var(--indigo-light);
+            background: #ffffff;
+            border-color: var(--ink);
+            box-shadow: 0 0 0 3px rgba(17, 19, 24, 0.08);
         }
 
         .pw-input {
-            padding-right: 3.1rem;
+            padding-right: 2.75rem;
         }
 
         .toggle-pw {
             position: absolute;
-            right: 0.55rem;
-            width: 36px;
-            height: 36px;
-            border-radius: 9px;
+            right: 0.45rem;
+            width: 34px;
+            height: 34px;
             border: none;
             background: transparent;
-            color: var(--text-muted);
+            color: #6b7280;
+            border-radius: 8px;
             cursor: pointer;
             display: grid;
             place-items: center;
-            transition: background-color var(--ease), color var(--ease);
+            transition: color 0.15s ease, background-color 0.15s ease;
         }
 
         .toggle-pw:hover {
-            background: rgba(255, 255, 255, 0.07);
-            color: var(--text);
+            color: var(--ink);
+            background: rgba(15, 23, 42, 0.06);
         }
 
-        /* ── Luminous Primary CTA with Shine Sweep ── */
         .login-btn {
-            position: relative;
-            overflow: hidden;
             width: 100%;
-            height: 50px;
-            margin-top: 0.6rem;
-            border: 1px solid rgba(165, 166, 246, 0.35);
-            border-radius: 13px;
-            background: linear-gradient(135deg, #6366f1 0%, #4f46e5 52%, #4338ca 100%);
+            height: 46px;
+            margin-top: 0.55rem;
+            border: none;
+            border-radius: 10px;
+            background: var(--cta);
             color: #ffffff;
-            font-family: var(--font-body);
-            font-size: 0.95rem;
-            font-weight: 600;
-            letter-spacing: 0.2px;
+            font-family: inherit;
+            font-size: 0.9rem;
+            font-weight: 700;
             cursor: pointer;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 0.55rem;
-            box-shadow: 0 12px 32px -8px var(--indigo-glow), inset 0 1px 0 rgba(255, 255, 255, 0.26);
-            transition: transform var(--ease), box-shadow var(--ease), filter var(--ease);
-        }
-
-        .login-btn .btn-shine {
-            position: absolute;
-            top: 0;
-            left: -120%;
-            width: 70%;
-            height: 100%;
-            background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.22) 50%, transparent 80%);
-            transition: left 0.65s ease;
-            pointer-events: none;
+            gap: 0.5rem;
+            transition: background-color 0.15s ease, transform 0.12s ease;
         }
 
         .login-btn:hover {
-            transform: translateY(-1.5px);
-            box-shadow: 0 18px 40px -8px rgba(99, 102, 241, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.32);
-        }
-
-        .login-btn:hover .btn-shine {
-            left: 140%;
+            background: var(--cta-hover);
+            transform: translateY(-1px);
         }
 
         .login-btn:active {
@@ -565,21 +257,19 @@
         }
 
         .login-btn:disabled {
-            opacity: 0.72;
+            opacity: 0.7;
             cursor: not-allowed;
             transform: none;
         }
 
         .login-btn.success {
-            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-            border-color: rgba(110, 231, 183, 0.4);
-            box-shadow: 0 14px 34px -8px var(--emerald-glow);
+            background: var(--emerald);
         }
 
         .spinner {
-            width: 16px;
-            height: 16px;
-            border: 2px solid rgba(255, 255, 255, 0.3);
+            width: 15px;
+            height: 15px;
+            border: 2px solid rgba(255, 255, 255, 0.35);
             border-top-color: #ffffff;
             border-radius: 50%;
             animation: spin 0.7s linear infinite;
@@ -594,227 +284,328 @@
             to { transform: rotate(360deg); }
         }
 
-        /* ── Card Footer ── */
-        .card-footer {
-            margin-top: 1.6rem;
-            padding-top: 1.15rem;
-            border-top: 1px solid rgba(255, 255, 255, 0.075);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.75rem;
-            font-size: 0.78rem;
-            color: var(--text-muted);
-            position: relative;
-            z-index: 1;
+        .secondary-links {
+            margin-top: 1.15rem;
+            text-align: center;
+            font-size: 0.79rem;
+            color: var(--muted);
         }
 
-        .footer-back {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-            color: var(--indigo-light);
+        .secondary-links a {
+            color: var(--ink);
+            font-weight: 700;
             text-decoration: none;
-            font-weight: 500;
-            transition: color var(--ease);
         }
 
-        .footer-back:hover {
+        .secondary-links a:hover {
+            text-decoration: underline;
+        }
+
+        .legal-foot {
+            text-align: center;
+            font-size: 0.72rem;
+            color: #9ca3af;
+            margin-top: 1.5rem;
+            line-height: 1.5;
+        }
+
+        .legal-foot span {
+            color: #6b7280;
+            font-weight: 600;
+        }
+
+        /* ── Right Editorial Art Column ── */
+        .visual-col {
+            position: relative;
+            border-radius: 18px;
+            overflow: hidden;
+            min-height: 580px;
+            background:
+                radial-gradient(ellipse at 50% 42%, rgba(217, 152, 82, 0.45), transparent 62%),
+                linear-gradient(180deg, #273444 0%, #16202e 52%, #0e141d 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 1.5rem 1.75rem 1.85rem;
             color: #ffffff;
         }
 
-        /* ── Bottom Subtle Strip ── */
-        .bottom-note {
-            text-align: center;
-            font-size: 0.74rem;
-            color: var(--text-muted);
-            letter-spacing: 0.3px;
+        .visual-bg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center;
+            z-index: 0;
         }
 
-        .bottom-note span {
-            color: var(--text-sub);
+        .visual-scrim {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(
+                180deg,
+                rgba(10, 14, 22, 0.18) 0%,
+                rgba(10, 14, 22, 0.08) 45%,
+                rgba(10, 14, 22, 0.76) 100%
+            );
+            z-index: 1;
         }
 
-        @media (max-width: 560px) {
-            .gold-pill { display: none; }
-            .glass-card {
-                padding: 2.1rem 1.45rem 1.75rem;
-                border-radius: 22px;
+        .visual-top {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .visual-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            padding: 0.36rem 0.78rem;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.42);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #f8fafc;
+        }
+
+        .visual-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #34d399;
+        }
+
+        .visual-bottom {
+            position: relative;
+            z-index: 2;
+            max-width: 390px;
+        }
+
+        .slide-bars {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 1rem;
+        }
+
+        .slide-bar {
+            height: 3px;
+            width: 24px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.34);
+            border: none;
+            cursor: pointer;
+            padding: 0;
+            transition: width 0.25s ease, background-color 0.25s ease;
+        }
+
+        .slide-bar.active {
+            width: 42px;
+            background: #ffffff;
+        }
+
+        .visual-heading {
+            font-size: 1.45rem;
+            font-weight: 700;
+            letter-spacing: -0.025em;
+            line-height: 1.2;
+            margin-bottom: 0.45rem;
+            color: #ffffff;
+        }
+
+        .visual-caption {
+            font-size: 0.83rem;
+            line-height: 1.55;
+            color: rgba(241, 245, 249, 0.86);
+        }
+
+        /* Responsive */
+        @media (max-width: 860px) {
+            .login-frame {
+                grid-template-columns: 1fr;
+                min-height: auto;
+                max-width: 460px;
+                padding: 12px;
             }
-            .card-title { font-size: 1.72rem; }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            .aurora-blob, .emblem-ring, .emblem-ring-2, .brand-dot {
-                animation: none !important;
+            .visual-col {
+                display: none;
+            }
+            .auth-col {
+                padding: 2rem 1.25rem 1.5rem;
             }
         }
     </style>
 </head>
 <body>
-    <div class="aurora" aria-hidden="true">
-        <span class="aurora-blob aurora-1"></span>
-        <span class="aurora-blob aurora-2"></span>
-        <span class="aurora-blob aurora-3"></span>
-    </div>
-    <div class="bg-grid" aria-hidden="true"></div>
-
-    <div class="page-shell">
-        <header class="top-bar">
-            <a href="/" class="brand-link">
-                <span class="brand-orb" aria-hidden="true"><span class="brand-dot"></span></span>
-                <span class="brand-title">MedGuard <span>AI</span></span>
-            </a>
-            <div class="top-pills">
-                <div class="status-pill">
-                    <span class="live-dot"></span>
-                    <span id="liveHealthText">System Online</span>
-                </div>
-                <span class="gold-pill" id="cloudPill">Admin Portal</span>
-            </div>
-        </header>
-
-        <main class="center-stage">
-            <div class="glass-card" id="loginCard">
-                <div class="card-head">
-                    <div class="emblem-wrap" aria-hidden="true">
-                        <span class="emblem-ring"></span>
-                        <span class="emblem-ring-2"></span>
-                        <div class="emblem-core">
-                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                                <path d="M12 8v6M9 11h6"/>
-                            </svg>
-                        </div>
-                    </div>
-                    <div class="eyebrow">MedGuard Health Clinic</div>
-                    <h1 class="card-title">Admin <em>Access</em></h1>
-                    <p class="card-sub">Unlock live SIM calling, recordings &amp; clinic schedules.</p>
-                </div>
-
-                <div id="errorMsg" class="error-msg" role="alert">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                    <span id="errorText"></span>
-                </div>
-
-                <form id="loginForm" novalidate>
-                    <div class="form-group">
-                        <div class="label-row">
-                            <label class="form-label" for="username">Username</label>
-                        </div>
-                        <div class="input-shell">
-                            <span class="input-icon" aria-hidden="true">
-                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                            </span>
-                            <input type="text" id="username" class="form-input" value="admin" autocomplete="username" required>
-                        </div>
+    <div class="login-stage">
+        <div class="login-frame">
+            <!-- Left Sign-In Form -->
+            <main class="auth-col">
+                <div class="auth-inner" id="authCard">
+                    <div class="logo-header">
+                        <img src="/compass-logo.svg" alt="Compass Logo" class="compass-logo">
+                        <span class="brand-kicker">Compass · Axis AI</span>
+                        <h1 class="welcome-title">Welcome Back!</h1>
+                        <p class="welcome-sub">Sign in to continue to your Compass dashboard.</p>
                     </div>
 
-                    <div class="form-group">
-                        <div class="label-row">
-                            <label class="form-label" for="password">Password</label>
-                            <span class="caps-hint" id="capsHint">Caps Lock is on</span>
-                        </div>
-                        <div class="input-shell">
-                            <span class="input-icon" aria-hidden="true">
-                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                            </span>
-                            <input type="password" id="password" class="form-input pw-input" placeholder="Enter admin password" autocomplete="current-password" required autofocus>
-                            <button type="button" class="toggle-pw" id="togglePwBtn" aria-label="Show password" title="Show or hide password">
-                                <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                            </button>
-                        </div>
+                    <div id="errorMsg" class="error-msg" role="alert">
+                        <span id="errorText"></span>
                     </div>
 
-                    <button type="submit" class="login-btn" id="loginBtn">
-                        <span class="btn-shine" aria-hidden="true"></span>
-                        <span class="spinner" aria-hidden="true"></span>
-                        <span id="loginBtnText">Unlock Dashboard</span>
-                        <svg id="loginArrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-                    </button>
-                </form>
+                    <form id="loginForm" novalidate>
+                        <div class="form-group">
+                            <div class="label-row">
+                                <label class="form-label" for="username">Username</label>
+                            </div>
+                            <div class="input-wrap">
+                                <input type="text" id="username" class="form-input" value="admin" placeholder="admin" autocomplete="username" required>
+                            </div>
+                        </div>
 
-                <div class="card-footer">
-                    <span>Encrypted 24h session</span>
-                    <a href="/" class="footer-back">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-                        <span>Receptionist</span>
-                    </a>
+                        <div class="form-group">
+                            <div class="label-row">
+                                <label class="form-label" for="password">Password</label>
+                                <span class="caps-hint" id="capsHint">Caps Lock ON</span>
+                            </div>
+                            <div class="input-wrap">
+                                <input type="password" id="password" class="form-input pw-input" placeholder="Enter your password" autocomplete="current-password" required autofocus>
+                                <button type="button" class="toggle-pw" id="togglePwBtn" aria-label="Show password">
+                                    <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="login-btn" id="loginBtn">
+                            <span class="spinner" aria-hidden="true"></span>
+                            <span id="loginBtnText">Log in</span>
+                        </button>
+                    </form>
+
+                    <div class="secondary-links">
+                        Looking for patient chat? <a href="/">Open Axis Receptionist</a>
+                    </div>
                 </div>
-            </div>
-        </main>
 
-        <footer class="bottom-note">
-            Protected workspace · <span>Gemini Live SIM Gateway</span> &amp; <span>Cloudflare KV</span>
-        </footer>
+                <footer class="legal-foot">
+                    Protected by <span>Compass</span> · Always-on cloud session &amp; Cloudflare KV archive.
+                </footer>
+            </main>
+
+            <!-- Right Editorial Hero Visual -->
+            <aside class="visual-col" aria-label="Compass Highlights">
+                <img src="/compass-hero.jpg" alt="" class="visual-bg" onerror="this.style.display='none'">
+                <div class="visual-scrim" aria-hidden="true"></div>
+
+                <div class="visual-top">
+                    <div class="visual-pill">
+                        <span class="visual-dot"></span>
+                        <span id="liveStatusText">Compass Online</span>
+                    </div>
+                    <div class="visual-pill" id="cloudPill">Cloudflare KV</div>
+                </div>
+
+                <div class="visual-bottom">
+                    <div class="slide-bars" role="tablist" aria-label="Highlights">
+                        <button type="button" class="slide-bar active" data-slide="0" aria-label="Slide 1"></button>
+                        <button type="button" class="slide-bar" data-slide="1" aria-label="Slide 2"></button>
+                        <button type="button" class="slide-bar" data-slide="2" aria-label="Slide 3"></button>
+                    </div>
+                    <h2 class="visual-heading" id="slideTitle">Guide every call with clarity</h2>
+                    <p class="visual-caption" id="slideCaption">
+                        Meet Axis — your warm, natural-speaking bilingual AI voice receptionist synced with Google Calendar, SIM calling, and permanent cloud recordings.
+                    </p>
+                </div>
+            </aside>
+        </div>
     </div>
 
     <script>
-        const card = document.getElementById('loginCard');
+        const authCard = document.getElementById('authCard');
         const pwInput = document.getElementById('password');
         const togglePwBtn = document.getElementById('togglePwBtn');
         const eyeIcon = document.getElementById('eyeIcon');
         const capsHint = document.getElementById('capsHint');
 
-        // Subtle pointer-follow specular glass sheen
-        card.addEventListener('pointermove', (e) => {
-            const rect = card.getBoundingClientRect();
-            card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
-            card.style.setProperty('--my', `${e.clientY - rect.top}px`);
-        });
-
-        // Password show / hide toggle
         togglePwBtn.addEventListener('click', () => {
             const show = pwInput.type === 'password';
             pwInput.type = show ? 'text' : 'password';
             togglePwBtn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
             eyeIcon.innerHTML = show
-                ? '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'
-                : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+                ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'
+                : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>';
         });
 
-        // Caps Lock hint
         const checkCaps = (e) => {
             if (e.getModifierState) capsHint.classList.toggle('visible', e.getModifierState('CapsLock'));
         };
         pwInput.addEventListener('keyup', checkCaps);
         pwInput.addEventListener('keydown', checkCaps);
 
-        // Live server health status
+        // Editorial right-card highlights carousel
+        const slides = [
+            {
+                title: 'Guide every call with clarity',
+                caption: 'Meet Axis — your warm, natural-speaking bilingual AI voice receptionist synced with Google Calendar, SIM calling, and permanent cloud recordings.'
+            },
+            {
+                title: 'Seamless AI & manual takeover',
+                caption: 'Dial directly through your SIM from the Compass softphone and toggle effortlessly between Axis AI and your live microphone mid-call.'
+            },
+            {
+                title: 'Always awake, always archived',
+                caption: 'Keep-alive cron monitoring prevents free-tier sleep timeouts while Cloudflare KV preserves every 16 kHz call WAV, transcript, and token metric.'
+            }
+        ];
+        let activeSlide = 0;
+        const bars = document.querySelectorAll('.slide-bar');
+        function setSlide(idx) {
+            activeSlide = idx % slides.length;
+            document.getElementById('slideTitle').textContent = slides[activeSlide].title;
+            document.getElementById('slideCaption').textContent = slides[activeSlide].caption;
+            bars.forEach((b, i) => b.classList.toggle('active', i === activeSlide));
+        }
+        bars.forEach((b) => b.addEventListener('click', () => setSlide(Number(b.dataset.slide))));
+        setInterval(() => setSlide(activeSlide + 1), 6500);
+
+        // Health badge
         fetch('/health')
             .then(r => r.json())
             .then(h => {
-                const txt = document.getElementById('liveHealthText');
-                const pill = document.getElementById('cloudPill');
-                if (txt) txt.textContent = h.status === 'ok' ? 'System Online' : 'Ready';
-                if (pill && h.services?.cloudStorage === 'cloudflare_kv') pill.textContent = 'Cloud KV Active';
+                const el = document.getElementById('liveStatusText');
+                if (el && h.status === 'ok') el.textContent = 'Compass Online';
             })
             .catch(() => {});
 
-        // Sign in
+        // Submit login
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('loginBtn');
             const btnText = document.getElementById('loginBtnText');
-            const arrow = document.getElementById('loginArrow');
-            const errorBox = document.getElementById('errorMsg');
-            const errorText = document.getElementById('errorText');
+            const errBox = document.getElementById('errorMsg');
+            const errText = document.getElementById('errorText');
 
             const username = document.getElementById('username').value.trim();
             const password = pwInput.value;
 
             if (!password) {
-                errorText.textContent = 'Please enter your admin password.';
-                errorBox.classList.add('visible');
+                errText.textContent = 'Please enter your password.';
+                errBox.classList.add('visible');
                 pwInput.focus();
                 return;
             }
 
             btn.disabled = true;
             btn.classList.add('loading');
-            btnText.textContent = 'Authenticating…';
-            arrow.style.display = 'none';
-            errorBox.classList.remove('visible');
+            btnText.textContent = 'Signing in…';
+            errBox.classList.remove('visible');
 
             try {
                 const res = await fetch('/api/login', {
@@ -827,20 +618,19 @@
                     btn.classList.remove('loading');
                     btn.classList.add('success');
                     btnText.textContent = 'Welcome back…';
-                    setTimeout(() => { window.location.href = '/admin.html'; }, 240);
+                    window.location.href = '/admin.html';
                 } else {
                     throw new Error(data.error || 'Invalid username or password');
                 }
             } catch (err) {
-                errorText.textContent = err.message;
-                errorBox.classList.add('visible');
-                card.classList.remove('shake');
-                void card.offsetWidth;
-                card.classList.add('shake');
+                errText.textContent = err.message;
+                errBox.classList.add('visible');
+                authCard.classList.remove('shake');
+                void authCard.offsetWidth;
+                authCard.classList.add('shake');
                 btn.disabled = false;
                 btn.classList.remove('loading');
-                btnText.textContent = 'Unlock Dashboard';
-                arrow.style.display = '';
+                btnText.textContent = 'Log in';
                 pwInput.select();
             }
         });
